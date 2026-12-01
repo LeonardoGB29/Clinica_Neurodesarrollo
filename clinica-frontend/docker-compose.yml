@@ -1,0 +1,11 @@
+# Frontend en contenedor (Nginx). Requiere la API corriendo en el host en :8080
+# (por ejemplo: cd ../clinica-backend && docker compose --profile full up -d).
+#     docker compose up -d --build   ->  http://localhost:5173
+services:
+  web:
+    build: .
+    container_name: clinica-web
+    ports:
+      - "5173:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
