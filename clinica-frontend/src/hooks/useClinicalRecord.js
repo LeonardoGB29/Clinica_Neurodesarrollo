@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api/clinicaApi";
 import { ApiError, errorMessage } from "../api/client";
-import { successRate, todayIso } from "../utils/progress";
+import { todayIso } from "../utils/dates";
+import { successRate } from "../utils/progress";
 
 const EMPTY_EVALUATION = { hits: "", total: "10" };
 /** Espera antes de enviar el PATCH de línea base / meta mientras el usuario sigue escribiendo. */
@@ -429,9 +430,10 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
         return {
           ok: true,
           message: `Sesión ${draft.number} guardada. Ciclo de ${refreshed.cycle.totalSessions} semanas cerrado: revisa la escala GAS.`,
+          savedNumber: draft.number,
         };
       }
-      return { ok: true, message: `Sesión ${draft.number} guardada correctamente.` };
+      return { ok: true, message: `Sesión ${draft.number} guardada correctamente.`, savedNumber: draft.number };
     } catch (err) {
       return {
         ok: false,

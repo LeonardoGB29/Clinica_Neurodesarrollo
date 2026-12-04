@@ -10,7 +10,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { formatDate, successRate } from "../../utils/progress";
+import { formatDate } from "../../utils/dates";
+import { successRate } from "../../utils/progress";
 import { seriesColor } from "../../utils/theme";
 
 function ChartTooltip({ active, payload, label, objectives, sessions }) {
@@ -163,7 +164,7 @@ export default function CycleChart({ objectives, sessions, cycle }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="mt-1 text-[11px] text-slate-400">
+      <p className="mt-1 text-xs text-slate-500">
         Pasa el cursor sobre cada sesión para ver el detalle. Los valores también están en el historial de
         evolución.
       </p>

@@ -35,7 +35,7 @@ export default function RingProgress({
         {children ?? (
           <div>
             <div className="text-xl font-bold leading-none text-navy">{v}%</div>
-            {label && <div className="mt-1 text-[10px] uppercase tracking-wide text-slate-500">{label}</div>}
+            {label && <div className="mt-1 text-xs uppercase tracking-wide text-slate-500">{label}</div>}
           </div>
         )}
       </div>

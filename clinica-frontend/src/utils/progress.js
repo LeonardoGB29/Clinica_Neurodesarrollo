@@ -101,29 +101,6 @@ export function isCycleClosing(cycle) {
   return cycle.status === "closed" || cycle.currentSession >= cycle.totalSessions;
 }
 
-/** Edad en años a partir de la fecha de nacimiento (YYYY-MM-DD). */
-export function ageFromBirthDate(birthDate, today = new Date()) {
-  const b = new Date(`${birthDate}T00:00:00`);
-  let age = today.getFullYear() - b.getFullYear();
-  const m = today.getMonth() - b.getMonth();
-  if (m < 0 || (m === 0 && today.getDate() < b.getDate())) age -= 1;
-  return age;
-}
-
-/** Fecha corta en español: 24 sep 2026 */
-export function formatDate(iso) {
-  if (!iso) return "";
-  const d = new Date(`${iso}T00:00:00`);
-  return d.toLocaleDateString("es-PE", { day: "2-digit", month: "short", year: "numeric" });
-}
-
-/** Fecha ISO de hoy (YYYY-MM-DD) para el formulario de la sesión actual. */
-export function todayIso() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 /** Tono semántico según el % (se usa en barras y anillos). */
 export function toneForScore(score) {
   if (score === null || score === undefined) return "muted";

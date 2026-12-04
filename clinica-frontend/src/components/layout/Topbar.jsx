@@ -1,7 +1,11 @@
-import { Bell, ChevronRight, Menu, Orbit, Search } from "lucide-react";
-import Avatar from "../ui/Avatar";
+import { Fragment } from "react";
+import { ChevronRight, Menu, Orbit } from "lucide-react";
 
-export default function Topbar({ professional, specialty, patient, onMenu, onOpen360 }) {
+/**
+ * Barra superior. `crumbs` es la ruta: [{ label, onClick? }]; con `onClick` el tramo es un enlace
+ * y el último tramo (la pantalla actual) va resaltado.
+ */
+export default function Topbar({ crumbs = [], onMenu, onOpen360 }) {
   return (
     <header className="no-print sticky top-0 z-20 flex h-16 items-center gap-3 border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:px-6">
       <button
@@ -14,23 +18,28 @@ export default function Topbar({ professional, specialty, patient, onMenu, onOpe
       </button>
 
       <nav className="hidden min-w-0 items-center gap-1 text-sm text-slate-500 md:flex" aria-label="Ruta">
-        <span>Pacientes</span>
-        <ChevronRight size={14} className="text-slate-300" />
-        <span className="truncate">{patient.fullName}</span>
-        <ChevronRight size={14} className="text-slate-300" />
-        <span className="font-semibold text-navy">Ficha de evolución</span>
+        {crumbs.map((crumb, i) => {
+          const last = i === crumbs.length - 1;
+          return (
+            <Fragment key={`${i}-${crumb.label}`}>
+              {i > 0 && <ChevronRight size={14} className="shrink-0 text-slate-300" />}
+              {crumb.onClick && !last ? (
+                <button
+                  type="button"
+                  onClick={crumb.onClick}
+                  className="shrink-0 rounded px-1 hover:text-primary-700 hover:underline"
+                >
+                  {crumb.label}
+                </button>
+              ) : (
+                <span className={last ? "truncate font-semibold text-navy" : "truncate"}>{crumb.label}</span>
+              )}
+            </Fragment>
+          );
+        })}
       </nav>
 
       <div className="ml-auto flex items-center gap-2 sm:gap-3">
-        <label className="relative hidden md:block">
-          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="search"
-            placeholder="Buscar paciente, HC…"
-            className="input h-9 w-44 pl-9 xl:w-56"
-            aria-label="Buscar paciente"
-          />
-        </label>
         {onOpen360 && (
           <button
             type="button"
@@ -42,23 +51,6 @@ export default function Topbar({ professional, specialty, patient, onMenu, onOpe
             <span className="hidden sm:inline">Vista 360°</span>
           </button>
         )}
-        <button
-          type="button"
-          className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100"
-          aria-label="Notificaciones"
-        >
-          <Bell size={18} />
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-500 ring-2 ring-white" />
-        </button>
-        <div className="flex items-center gap-2 rounded-full border border-slate-200 p-1 xl:pr-3">
-          <Avatar initials={professional.initials} size="sm" />
-          <div className="hidden leading-tight xl:block">
-            <p className="whitespace-nowrap text-xs font-semibold text-navy">{professional.fullName}</p>
-            <p className="whitespace-nowrap text-[11px] text-slate-500">
-              {specialty.short} · {professional.college} {professional.licenseNumber}
-            </p>
-          </div>
-        </div>
       </div>
     </header>
   );

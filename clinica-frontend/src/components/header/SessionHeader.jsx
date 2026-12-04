@@ -1,18 +1,8 @@
-import {
-  CalendarCheck,
-  CalendarPlus,
-  FileDown,
-  GraduationCap,
-  IdCard,
-  Phone,
-  Save,
-  ShieldCheck,
-  Stethoscope,
-} from "lucide-react";
+import { CalendarCheck, CalendarPlus, FileDown, GraduationCap, Phone, Save, ShieldCheck } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
-import { ageFromBirthDate, formatDate } from "../../utils/progress";
+import { ageFromBirthDate, formatDate } from "../../utils/dates";
 
 /** Indicador de las 12 sesiones del ciclo (hechas / actual / pendientes). */
 function SessionStepper({ total, current, closed }) {
@@ -37,8 +27,6 @@ function SessionStepper({ total, current, closed }) {
 }
 
 export default function SessionHeader({
-  professional,
-  specialty,
   patient,
   cycle,
   draft,
@@ -57,7 +45,7 @@ export default function SessionHeader({
       <div className="h-1.5 bg-linear-to-r from-primary-500 via-primary-300 to-accent-500" />
       <div className="grid grid-cols-1 gap-6 p-5 md:grid-cols-2 xl:grid-cols-12 xl:gap-0 xl:divide-x xl:divide-slate-100">
         {/* ---------- Paciente ---------- */}
-        <div className="md:col-span-2 xl:col-span-5 xl:pr-6">
+        <div className="md:col-span-2 xl:col-span-7 xl:pr-6">
           <p className="label">Paciente</p>
           <div className="flex items-start gap-4">
             <Avatar initials={patient.initials} size="xl" tone="soft" />
@@ -92,32 +80,8 @@ export default function SessionHeader({
           </div>
         </div>
 
-        {/* ---------- Profesional ---------- */}
-        <div className="xl:col-span-3 xl:px-6">
-          <p className="label">Profesional a cargo</p>
-          <div className="flex items-start gap-3">
-            <Avatar initials={professional.initials} size="md" tone="primary" />
-            <div className="min-w-0">
-              <p className="font-semibold leading-tight text-navy">{professional.fullName}</p>
-              <p className="mt-1 inline-flex items-center gap-1.5 text-sm text-slate-600">
-                <Stethoscope size={14} className="text-primary-500" />
-                {specialty.name}
-              </p>
-              <p className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-                <IdCard size={14} className="text-primary-500" />
-                {professional.college} {professional.licenseNumber}
-              </p>
-            </div>
-          </div>
-          <div className="mt-4 rounded-lg bg-surface px-3 py-2 text-xs leading-relaxed text-slate-600">
-            <span className="font-semibold text-navy">Ciclo</span> {cycle.id}
-            <br />
-            Inicio {formatDate(cycle.startDate)} · {cycle.frequency}
-          </div>
-        </div>
-
         {/* ---------- Sesión actual ---------- */}
-        <div className="flex flex-col xl:col-span-4 xl:pl-6">
+        <div className="flex flex-col md:col-span-2 xl:col-span-5 xl:pl-6">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="label">Sesión actual</p>

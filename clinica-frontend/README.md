@@ -19,8 +19,9 @@ npm install
 npm run dev
 ```
 
-Abrir <http://localhost:5173>, iniciar sesión con un usuario de prueba (abajo) y se carga la ficha del paciente
-`pac-0231` con los datos semilla del backend (idénticos al antiguo mock). Para generar la versión de producción:
+Abrir <http://localhost:5173>, iniciar sesión con un usuario de prueba (abajo) y se abre la **agenda de citas**:
+calendario a la izquierda y los pacientes del día a la derecha (`GET /agenda`). Al elegir un paciente se abre su
+ficha de evolución. Para generar la versión de producción:
 `npm run build` (salida en `dist/`).
 
 ## Conexión con el backend
@@ -47,13 +48,11 @@ Por defecto el front usa `http://localhost:8080/api/v1`. Para apuntar a otra dir
 
 ```bash
 VITE_API_URL=http://localhost:8080/api/v1
-VITE_PACIENTE_ID=pac-0231
 ```
 
 | Variable | Por defecto | Descripción |
 | --- | --- | --- |
 | `VITE_API_URL` | `http://localhost:8080/api/v1` | URL base de la API. Detrás de Nginx puede ser relativa (`/api/v1`). |
-| `VITE_PACIENTE_ID` | `pac-0231` | Paciente que abre la ficha hasta que exista el módulo Pacientes. |
 
 Las variables `VITE_*` se leen al arrancar Vite: tras cambiarlas, reinicia `npm run dev` (o vuelve a ejecutar
 `npm run build`).
@@ -137,7 +136,6 @@ src/
 ├── hooks/
 │   ├── useAuth.js              # login / logout / sesión vigente
 │   └── useClinicalRecord.js    # Estado y acciones de la ficha contra la API (único punto de integración)
-├── data/mockData.js            # Referencia de la forma de los DTOs (ya no lo usa la app; coincide con la semilla)
 ├── utils/progress.js           # Reglas de cálculo: % de sesión, acumulado, GAS (también portadas al backend)
 ├── utils/theme.js              # Colores de serie (validados para daltonismo) y tonos
 ├── assets/                     # Logo de la clínica (SVG/PNG)
@@ -201,6 +199,6 @@ El dashboard calcula en el navegador con `src/utils/progress.js`; el backend tie
 ## Siguiente hito
 
 - TypeScript + TanStack Query para tipar los DTOs y cachear/revalidar las consultas.
-- React Router: módulos Agenda, Pacientes (selección del paciente en lugar de `VITE_PACIENTE_ID`), Reportes y Configuración.
+- React Router: módulos Pacientes, Reportes y rutas por URL (hoy la navegación agenda ↔ ficha es por estado, sin URL).
 - Consumir `GET /ciclos/{id}/progreso` en lugar de recalcular en el navegador.
 - Historial de ciclos anteriores del paciente (hoy la ficha solo muestra el ciclo abierto o el recién cerrado).

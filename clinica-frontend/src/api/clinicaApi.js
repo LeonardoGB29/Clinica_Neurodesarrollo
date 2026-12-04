@@ -1,7 +1,7 @@
 /**
  * Endpoints del contrato API (/api/v1). Ver ../../../clinica-backend/README.md
- * y STACK_TECNOLOGICO.md (sección 6). Las respuestas tienen la misma forma que
- * los objetos de src/data/mockData.js, por lo que los componentes no cambian.
+ * y STACK_TECNOLOGICO.md (sección 6). La forma de cada respuesta está documentada
+ * junto a cada función y en el OpenAPI de la API (/swagger-ui.html).
  */
 import { request, requestBlob } from "./client";
 
@@ -73,3 +73,21 @@ export const getVista360 = (pacienteId) => request(`/pacientes/${enc(pacienteId)
 
 /** GET /pacientes/{id}/notas → sharedNotes */
 export const getNotas = (pacienteId) => request(`/pacientes/${enc(pacienteId)}/notas`);
+
+// ----------------------------------------------------------------- agenda
+/**
+ * GET /agenda?fecha=YYYY-MM-DD → [{ id, date, time, durationMinutes, status, specialtyId, specialtyName,
+ * professionalName, patient: { id, fullName, initials, historyNumber, diagnoses } }] ordenado por hora.
+ * Un profesional recibe solo sus citas; coordinación y sistemas, las de todo el centro.
+ */
+export const getAgenda = (fecha) => request("/agenda", { query: { fecha } });
+
+/** GET /agenda/resumen?mes=YYYY-MM → [{ date, total }] (solo los días del mes que tienen citas) */
+export const getAgendaResumen = (mes) => request("/agenda/resumen", { query: { mes } });
+
+// ----------------------------------------------------------------- búsqueda de pacientes
+/**
+ * GET /pacientes?q=texto → [{ id, fullName, initials, historyNumber, diagnoses }] (máx. 50, por nombre).
+ * Todas las palabras de q deben aparecer en el nombre o en la historia clínica; ignora mayúsculas y tildes.
+ */
+export const buscarPacientes = (q) => request("/pacientes", { query: { q } });

@@ -28,13 +28,13 @@ export default function GasScale({ level, projected, locked }) {
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-navy-500">Escala GAS</span>
+        <span className="text-xs font-semibold uppercase tracking-wide text-navy-500">Escala GAS</span>
         {locked ? (
-          <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
             <Lock size={11} /> Se calcula al cierre (S12)
           </span>
         ) : (
-          <span className="text-[11px] font-medium text-emerald-700">Habilitada · cierre de ciclo</span>
+          <span className="text-xs font-medium text-emerald-700">Habilitada · cierre de ciclo</span>
         )}
       </div>
 
@@ -43,7 +43,7 @@ export default function GasScale({ level, projected, locked }) {
           const key = String(g.level);
           const isActive = active?.level === g.level;
           const cls = !isActive
-            ? "bg-slate-100 text-slate-400"
+            ? "bg-slate-100 text-slate-500"
             : locked
               ? `border-2 border-dashed bg-white ${outline[key]}`
               : fill[key];

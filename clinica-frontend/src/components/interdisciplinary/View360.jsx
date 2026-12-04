@@ -3,7 +3,8 @@ import Badge from "../ui/Badge";
 import Card from "../ui/Card";
 import ProgressBar from "../ui/ProgressBar";
 import Sparkline from "../ui/Sparkline";
-import { formatDate, lastScore } from "../../utils/progress";
+import { formatDate } from "../../utils/dates";
+import { lastScore } from "../../utils/progress";
 
 const average = (values) =>
   values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
@@ -47,7 +48,7 @@ export default function View360({
                 <span className="truncate font-medium text-navy" title={s.name}>
                   {s.name}
                 </span>
-                {s.mine && <span className="shrink-0 text-xs text-slate-400">(tú)</span>}
+                {s.mine && <span className="shrink-0 text-xs text-slate-500">(tú)</span>}
               </span>
               <ProgressBar value={s.value} color={s.color} size="lg" />
               <span className="w-12 text-right font-semibold tabular-nums text-slate-700">{s.value}%</span>
@@ -76,7 +77,7 @@ export default function View360({
                 <Badge tone="neutral">
                   Sesión {sp.currentSession} de {sp.totalSessions}
                 </Badge>
-                <p className="mt-1.5 text-xs text-slate-400">Última: {formatDate(sp.lastSessionDate)}</p>
+                <p className="mt-1.5 text-xs text-slate-500">Última: {formatDate(sp.lastSessionDate)}</p>
               </div>
             </header>
 
@@ -91,7 +92,7 @@ export default function View360({
                       <span className="w-12 text-right text-sm font-bold tabular-nums text-navy">{last}%</span>
                       <Sparkline data={o.history} color={meta.color} width={96} height={28} />
                     </div>
-                    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-400">
+                    <p className="mt-1.5 inline-flex items-center gap-1 text-xs text-slate-500">
                       <Target size={12} /> Meta {o.target}% · {o.history.length} sesiones evaluadas
                     </p>
                   </li>
@@ -123,7 +124,7 @@ export default function View360({
                     <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: meta.color }} />
                     {meta.short}
                   </span>
-                  <span className="text-xs text-slate-400">{formatDate(n.date)}</span>
+                  <span className="text-xs text-slate-500">{formatDate(n.date)}</span>
                 </div>
                 <p className="mt-1.5 leading-relaxed text-slate-600">{n.text}</p>
               </li>

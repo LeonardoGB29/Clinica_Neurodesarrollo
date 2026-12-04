@@ -2,6 +2,7 @@ import { Activity, Award, CalendarDays, CircleAlert, Eraser, NotebookPen, Save }
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
 import ProgressBar from "../ui/ProgressBar";
+import { blurOnWheel } from "../../utils/inputs";
 import { successRate } from "../../utils/progress";
 import { seriesColor } from "../../utils/theme";
 
@@ -14,7 +15,7 @@ function TextField({ icon: Icon, id, label, value, onChange, error, placeholder,
           {label}
           {required && <span className="text-accent-600">*</span>}
         </label>
-        <span className="text-[11px] text-slate-400">{value.length} caracteres</span>
+        <span className="text-xs text-slate-500">{value.length} caracteres</span>
       </div>
       <textarea
         id={id}
@@ -109,7 +110,7 @@ export default function EvolutionForm({
                   >
                     <div className="flex flex-wrap items-center gap-3">
                       <span
-                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[11px] font-bold text-white"
+                        className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs font-bold text-white"
                         style={{ backgroundColor: color }}
                       >
                         {i + 1}
@@ -122,6 +123,7 @@ export default function EvolutionForm({
                         <input
                           id={`hits-${o.id}`}
                           type="number"
+                          onWheel={blurOnWheel}
                           min={0}
                           inputMode="numeric"
                           className="input h-9 w-20 text-center"
@@ -136,6 +138,7 @@ export default function EvolutionForm({
                         <input
                           id={`total-${o.id}`}
                           type="number"
+                          onWheel={blurOnWheel}
                           min={1}
                           inputMode="numeric"
                           className="input h-9 w-20 text-center"
@@ -145,7 +148,7 @@ export default function EvolutionForm({
                         <span className="text-xs text-slate-500">intentos</span>
                         <span
                           className={`ml-1 min-w-[56px] rounded-full px-2.5 py-1 text-center text-sm font-bold ${
-                            v === null ? "bg-slate-100 text-slate-400" : "bg-primary-50 text-primary-700"
+                            v === null ? "bg-slate-100 text-slate-500" : "bg-primary-50 text-primary-700"
                           }`}
                         >
                           {v === null ? "— %" : `${v}%`}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CalendarPlus, ChevronsDownUp, ChevronsUpDown, CircleCheck, History } from "lucide-react";
 import NewCycleForm from "../cycle/NewCycleForm";
 import Button from "../ui/Button";
@@ -7,8 +7,10 @@ import EvolutionForm from "./EvolutionForm";
 import SessionRecord from "./SessionRecord";
 
 /**
- * Historial de evolución en cascada: sesiones registradas (solo lectura)
- * seguidas del formulario editable de la sesión en curso.
+ * Historial de evolución en cascada, de la más reciente a la más antigua: primero el formulario
+ * editable de la sesión en curso (así no hay que bajar hasta el final) y luego las sesiones
+ * registradas (solo lectura) en orden descendente. Cada sesión registrada aparece plegada y se
+ * despliega al hacer clic en su encabezado.
  */
 export default function EvolutionTimeline({
   sessions,
@@ -23,20 +25,25 @@ export default function EvolutionTimeline({
   onSave,
   onOpenCycle,
   openingCycle = false,
+  savedSession = null,
 }) {
-  const [collapsed, setCollapsed] = useState({});
-  const allCollapsed = sessions.length > 0 && sessions.every((s) => collapsed[s.number]);
+  // Sesiones desplegadas por el usuario; por defecto todas aparecen plegadas.
+  const [expanded, setExpanded] = useState({});
+  const allCollapsed = sessions.every((s) => !expanded[s.number]);
 
-  const toggle = (n) => setCollapsed((c) => ({ ...c, [n]: !c[n] }));
+  /** Más reciente primero: la sesión en curso, luego la N-1, N-2… hasta la 1. */
+  const sessionsDesc = useMemo(() => [...sessions].sort((a, b) => b.number - a.number), [sessions]);
+
+  const toggle = (n) => setExpanded((e) => ({ ...e, [n]: !e[n] }));
   const toggleAll = () => {
     const next = {};
-    if (!allCollapsed) sessions.forEach((s) => (next[s.number] = true));
-    setCollapsed(next);
+    if (allCollapsed) sessions.forEach((s) => (next[s.number] = true));
+    setExpanded(next);
   };
 
-  const subtitle = `Ficha en cascada: ${sessions.length} ${
+  const subtitle = `${cycleClosed ? "" : "Sesión en curso y "}${sessions.length} ${
     sessions.length === 1 ? "sesión registrada" : "sesiones registradas"
-  } (solo lectura)${cycleClosed ? "" : " y la sesión en curso"}`;
+  } (solo lectura) · de la más reciente a la más antigua`;
 
   return (
     <Card
@@ -59,16 +66,6 @@ export default function EvolutionTimeline({
       }
     >
       <ol className="relative space-y-4 before:absolute before:bottom-3 before:left-4 before:top-3 before:w-0.5 before:bg-slate-200">
-        {sessions.map((s) => (
-          <SessionRecord
-            key={s.number}
-            session={s}
-            objectives={objectives}
-            expanded={!collapsed[s.number]}
-            onToggle={() => toggle(s.number)}
-          />
-        ))}
-
         {cycleClosed ? (
           <li className="relative pl-11">
             <span className="absolute left-0 top-1 grid h-8 w-8 place-items-center rounded-full bg-emerald-500 text-white ring-4 ring-white">
@@ -119,6 +116,17 @@ export default function EvolutionTimeline({
             onReset={actions.resetDraft}
           />
         )}
+
+        {sessionsDesc.map((s) => (
+          <SessionRecord
+            key={s.number}
+            session={s}
+            objectives={objectives}
+            expanded={!!expanded[s.number]}
+            justSaved={s.number === savedSession}
+            onToggle={() => toggle(s.number)}
+          />
+        ))}
       </ol>
     </Card>
   );

@@ -51,7 +51,7 @@ export default function LoginScreen({ onLogin, notice }) {
           <div className="h-1.5 bg-linear-to-r from-primary-500 via-primary-300 to-accent-500" />
           <div className="p-7 sm:p-8">
             <img src={logo} alt="Clínica San Juan de Dios" className="mx-auto h-20 w-auto" />
-            <p className="mt-3 text-center text-[11px] font-semibold uppercase tracking-wider text-primary-600">
+            <p className="mt-3 text-center text-xs font-semibold uppercase tracking-wider text-primary-600">
               Centro de Neurodesarrollo
             </p>
             <h1 className="mt-4 text-center text-xl font-bold text-navy">Iniciar sesión</h1>
@@ -147,7 +147,7 @@ export default function LoginScreen({ onLogin, notice }) {
 
             {import.meta.env.DEV && (
               <div className="mt-6 border-t border-slate-100 pt-4">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                   Usuarios de prueba · clave {TEST_PASSWORD}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -156,7 +156,7 @@ export default function LoginScreen({ onLogin, notice }) {
                       key={u.usuario}
                       type="button"
                       onClick={() => fillTestUser(u.usuario)}
-                      className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-primary-300 hover:text-primary-700"
+                      className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-primary-300 hover:text-primary-700"
                     >
                       {u.usuario} · {u.rol}
                     </button>
@@ -166,7 +166,7 @@ export default function LoginScreen({ onLogin, notice }) {
             )}
           </div>
         </section>
-        <p className="mt-4 text-center text-[11px] text-slate-400">API: {API_URL}</p>
+        <p className="mt-4 text-center text-xs text-slate-500">API: {API_URL}</p>
       </div>
     </main>
   );

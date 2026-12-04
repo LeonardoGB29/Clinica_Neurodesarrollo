@@ -2,7 +2,7 @@ import { CircleAlert, IdCard, Stethoscope } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import Badge from "../ui/Badge";
 import NewCycleForm, { DEFAULT_TOTAL_SESSIONS } from "./NewCycleForm";
-import { ageFromBirthDate, formatDate } from "../../utils/progress";
+import { ageFromBirthDate, formatDate } from "../../utils/dates";
 
 /**
  * Tarjeta que reemplaza a la ficha cuando GET /pacientes/{id}/ciclos responde 404: el paciente

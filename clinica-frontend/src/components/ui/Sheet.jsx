@@ -69,7 +69,7 @@ export default function Sheet({
 
         <div className="scrollbar-thin flex-1 overflow-y-auto px-6 py-6 lg:px-8 lg:py-7">{children}</div>
 
-        <footer className="border-t border-slate-100 px-6 py-3 text-xs text-slate-400 lg:px-8">
+        <footer className="border-t border-slate-100 px-6 py-3 text-xs text-slate-500 lg:px-8">
           Presiona Esc o haz clic fuera del panel para volver a la ficha.
         </footer>
       </aside>

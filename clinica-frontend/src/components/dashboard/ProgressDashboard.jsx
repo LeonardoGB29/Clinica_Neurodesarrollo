@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChartLine, Gauge, Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { ChartLine, ChevronDown, Gauge, Minus, TrendingDown, TrendingUp } from "lucide-react";
+import Button from "../ui/Button";
 import Card from "../ui/Card";
 import RingProgress from "../ui/RingProgress";
 import CycleChart from "./CycleChart";
@@ -26,7 +27,7 @@ function DeltaBadge({ delta }) {
         : "bg-slate-100 text-slate-600";
   return (
     <span
-      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${cls}`}
+      className={`inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-semibold ${cls}`}
       title="Variación respecto a la sesión anterior"
     >
       <Icon size={11} />
@@ -109,7 +110,7 @@ function ObjectiveProgressCard({ objective, index, sessions, cycle, gasEnabled, 
       </div>
 
       <div className="mt-4">
-        <div className="flex items-center justify-between text-[11px] text-slate-500">
+        <div className="flex items-center justify-between text-xs text-slate-500">
           <span>Tasa de éxito por sesión</span>
           <span>S1 → S{cycle.totalSessions}</span>
         </div>
@@ -149,6 +150,8 @@ function Switch({ checked, onChange, label }) {
 
 export default function ProgressDashboard({ objectives, sessions, cycle }) {
   const [simulateClose, setSimulateClose] = useState(false);
+  /** Plegado por defecto: el dashboard queda a un clic sin ocupar espacio en la ficha. */
+  const [open, setOpen] = useState(false);
   const closing = isCycleClosing(cycle);
   const gasEnabled = closing || simulateClose;
 
@@ -158,10 +161,28 @@ export default function ProgressDashboard({ objectives, sessions, cycle }) {
       title="Dashboard de progreso"
       subtitle="% de avance acumulado por objetivo (promedio de la tasa de éxito en las sesiones registradas) y escala GAS al cierre del ciclo"
       icon={Gauge}
+      bodyClassName={open ? "" : "pb-0! print:pb-5!"}
       actions={
-        !closing && <Switch checked={simulateClose} onChange={setSimulateClose} label="Simular cierre de ciclo (GAS)" />
+        <>
+          {open && !closing && (
+            <Switch checked={simulateClose} onChange={setSimulateClose} label="Simular cierre de ciclo (GAS)" />
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={ChevronDown}
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            aria-controls="dashboard-contenido"
+            className={`no-print [&>svg]:transition ${open ? "[&>svg]:rotate-180" : ""}`}
+          >
+            {open ? "Ocultar" : "Mostrar"}
+          </Button>
+        </>
       }
     >
+      {/* Plegado se oculta en pantalla, pero se mantiene en el reporte impreso / PDF. */}
+      <div id="dashboard-contenido" className={open ? "" : "hidden print:block"}>
       {objectives.length ? (
         <>
           {gasEnabled && (
@@ -200,6 +221,7 @@ export default function ProgressDashboard({ objectives, sessions, cycle }) {
           Agrega objetivos al ciclo para visualizar su progreso.
         </div>
       )}
+      </div>
     </Card>
   );
 }

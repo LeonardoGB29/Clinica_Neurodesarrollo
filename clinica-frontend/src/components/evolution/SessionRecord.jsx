@@ -1,7 +1,8 @@
-import { Activity, Award, ChevronDown, Lock, NotebookPen } from "lucide-react";
+import { Activity, Award, ChevronDown, CircleCheck, Lock, NotebookPen } from "lucide-react";
 import Badge from "../ui/Badge";
 import ProgressBar from "../ui/ProgressBar";
-import { formatDate, successRate } from "../../utils/progress";
+import { formatDate } from "../../utils/dates";
+import { successRate } from "../../utils/progress";
 import { seriesColor } from "../../utils/theme";
 
 function Field({ icon: Icon, label, text }) {
@@ -12,21 +13,25 @@ function Field({ icon: Icon, label, text }) {
         {label}
       </p>
       <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">
-        {text || <span className="text-slate-400">Sin registro</span>}
+        {text || <span className="text-slate-500">Sin registro</span>}
       </p>
     </div>
   );
 }
 
 /** Registro de una sesión ya guardada (solo lectura) dentro de la ficha en cascada. */
-export default function SessionRecord({ session, objectives, expanded, onToggle }) {
+export default function SessionRecord({ session, objectives, expanded, onToggle, justSaved = false }) {
   return (
-    <li className="relative pl-11">
+    <li id={`sesion-${session.number}`} className="relative pl-11">
       <span className="absolute left-0 top-1 grid h-8 w-8 place-items-center rounded-full bg-primary-500 text-xs font-bold text-white ring-4 ring-white">
         {session.number}
       </span>
 
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70">
+      <div
+        className={`rounded-xl border transition ${
+          justSaved ? "border-emerald-300 bg-emerald-50/40 ring-4 ring-emerald-100" : "border-slate-200 bg-slate-50/70"
+        }`}
+      >
         <button
           type="button"
           onClick={onToggle}
@@ -48,7 +53,7 @@ export default function SessionRecord({ session, objectives, expanded, onToggle 
                 return (
                   <span
                     key={o.id}
-                    className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200"
+                    className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
                     title={o.text}
                   >
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: seriesColor(i) }} />
@@ -59,14 +64,19 @@ export default function SessionRecord({ session, objectives, expanded, onToggle 
             </div>
           )}
 
+          {justSaved && (
+            <Badge tone="success">
+              <CircleCheck size={11} /> Guardada ahora
+            </Badge>
+          )}
           <Badge tone="neutral">
             <Lock size={11} /> Solo lectura
           </Badge>
           <ChevronDown size={16} className={`shrink-0 text-slate-400 transition ${expanded ? "rotate-180" : ""}`} />
         </button>
 
-        {expanded && (
-          <div className="space-y-4 border-t border-slate-200 px-4 py-4">
+        {/* Plegado en pantalla, pero presente en el DOM para que salga completo en el informe impreso. */}
+        <div className={`space-y-4 border-t border-slate-200 px-4 py-4 ${expanded ? "" : "hidden print:block"}`}>
             <div>
               <p className="label">Evaluación de objetivos</p>
               <ul className="space-y-2">
@@ -84,7 +94,7 @@ export default function SessionRecord({ session, objectives, expanded, onToggle 
                       </div>
                       <span className="text-right text-xs tabular-nums">
                         {v === null ? (
-                          <span className="text-slate-400">No evaluado (desde S{o.addedInSession})</span>
+                          <span className="text-slate-500">No evaluado (desde S{o.addedInSession})</span>
                         ) : (
                           <>
                             <span className="font-bold text-navy">{v}%</span>
@@ -102,8 +112,7 @@ export default function SessionRecord({ session, objectives, expanded, onToggle 
             <Field icon={Activity} label="Actividad realizada / Evolución" text={session.activity} />
             <Field icon={Award} label="Logro" text={session.achievement} />
             <Field icon={NotebookPen} label="Observaciones y recomendaciones" text={session.observations} />
-          </div>
-        )}
+        </div>
       </div>
     </li>
   );

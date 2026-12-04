@@ -7,8 +7,7 @@ COPY . .
 # Ruta relativa: Nginx hace proxy hacia la API (ver nginx.conf).
 # Se incrusta en el JS durante el build; sobrescribible con --build-arg.
 ARG VITE_API_URL=/api/v1
-ARG VITE_PACIENTE_ID=pac-0231
-ENV VITE_API_URL=$VITE_API_URL VITE_PACIENTE_ID=$VITE_PACIENTE_ID
+ENV VITE_API_URL=$VITE_API_URL
 RUN npm run build
 
 

@@ -1,4 +1,4 @@
-import { CircleAlert, LoaderCircle, LogOut, RefreshCw } from "lucide-react";
+import { ArrowLeft, CircleAlert, LoaderCircle, LogOut, RefreshCw } from "lucide-react";
 import logo from "../../assets/logo-horizontal.svg";
 import { API_URL, errorMessage } from "../../api/client";
 import Button from "./Button";
@@ -17,7 +17,7 @@ export function LoadingScreen({ message = "Cargando la ficha de evolución…" }
 }
 
 /** Pantalla de error de la carga inicial con reintento y cierre de sesión. */
-export function ErrorScreen({ error, onRetry, onLogout }) {
+export function ErrorScreen({ error, onRetry, onLogout, onBack, backLabel = "Volver" }) {
   const title = error?.title ?? "No se pudo cargar la ficha de evolución";
   const detail = errorMessage(error);
   const offline = error?.status === 0;
@@ -44,6 +44,11 @@ export function ErrorScreen({ error, onRetry, onLogout }) {
           <Button variant="primary" icon={RefreshCw} onClick={onRetry}>
             Reintentar
           </Button>
+          {onBack && (
+            <Button variant="outline" icon={ArrowLeft} onClick={onBack}>
+              {backLabel}
+            </Button>
+          )}
           <Button variant="outline" icon={LogOut} onClick={onLogout}>
             Cerrar sesión
           </Button>

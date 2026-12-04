@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { CalendarPlus } from "lucide-react";
 import Button from "../ui/Button";
-import { todayIso } from "../../utils/progress";
+import { todayIso } from "../../utils/dates";
 
 /** Valores por defecto de un ciclo nuevo (coinciden con los del backend). */
 export const DEFAULT_TOTAL_SESSIONS = 12;
-export const DEFAULT_FREQUENCY = "1 sesión / semana · 45 min";
+export const DEFAULT_FREQUENCY = "1 sesión / semana";
 /** CrearCicloRequest.frequency admite hasta 60 caracteres. */
 const FREQUENCY_MAX_LENGTH = 60;
 
