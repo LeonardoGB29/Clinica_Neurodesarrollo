@@ -136,24 +136,11 @@ function gridColsFor(count) {
   return "grid-cols-1 md:grid-cols-2 xl:grid-cols-3";
 }
 
-function Switch({ checked, onChange, label }) {
-  return (
-    <label className="no-print inline-flex cursor-pointer select-none items-center gap-2 text-xs font-medium text-slate-600">
-      <span>{label}</span>
-      <span className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${checked ? "bg-primary-500" : "bg-slate-300"}`}>
-        <input type="checkbox" className="peer sr-only" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span className={`absolute h-4 w-4 rounded-full bg-white shadow transition-all ${checked ? "left-[18px]" : "left-0.5"}`} />
-      </span>
-    </label>
-  );
-}
-
 export default function ProgressDashboard({ objectives, sessions, cycle }) {
-  const [simulateClose, setSimulateClose] = useState(false);
   /** Plegado por defecto: el dashboard queda a un clic sin ocupar espacio en la ficha. */
   const [open, setOpen] = useState(false);
   const closing = isCycleClosing(cycle);
-  const gasEnabled = closing || simulateClose;
+  const gasEnabled = closing;
 
   return (
     <Card
@@ -164,9 +151,6 @@ export default function ProgressDashboard({ objectives, sessions, cycle }) {
       bodyClassName={open ? "" : "pb-0! print:pb-5!"}
       actions={
         <>
-          {open && !closing && (
-            <Switch checked={simulateClose} onChange={setSimulateClose} label="Simular cierre de ciclo (GAS)" />
-          )}
           <Button
             variant="ghost"
             size="sm"
@@ -188,9 +172,7 @@ export default function ProgressDashboard({ objectives, sessions, cycle }) {
           {gasEnabled && (
             <div className="mb-4 rounded-lg border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
               Escala GAS habilitada:{" "}
-              {closing
-                ? "el ciclo de 12 semanas está en su sesión final. Decide si se sube, mantiene o baja la carga de cada objetivo."
-                : "vista simulada del cierre de ciclo con los datos registrados hasta hoy."}
+              el ciclo de 12 semanas está en su sesión final. Decide si se sube, mantiene o baja la carga de cada objetivo.
             </div>
           )}
 

@@ -118,7 +118,7 @@ y vuelve a ejecutar `.\mvnw.cmd spring-boot:run`.
 | 0. Inicio de sesión | `components/auth/LoginScreen.jsx` | Usuario y contraseña contra `POST /auth/login`; errores de credenciales y de conexión. |
 | 1. Cabecera y datos de sesión | `components/header/SessionHeader.jsx` | Profesional (nombre, especialidad, CTMP), paciente (HC, edad, diagnósticos, apoderado), indicador *Sesión 4 de 12* con stepper de 12 semanas, botones **Generar Reporte PDF** y **Guardar sesión**. |
 | 2. Gestión de objetivos | `components/objectives/ObjectivesPanel.jsx` | Dropdown del banco de la especialidad logueada, creación de objetivo nuevo con **+** (queda guardado en el banco), tarjetas de objetivos activos con línea base y meta editables, límite de 3 por ciclo (validado por la API). |
-| 3. Dashboard de progreso | `components/dashboard/ProgressDashboard.jsx`, `GasScale.jsx`, `CycleChart.jsx` | Anillo de % acumulado por objetivo, última sesión con variación, mini-columnas S1…S12, escala GAS (-2…+2) bloqueada hasta el cierre del ciclo con proyección, gráfico de evolución por sesión (Recharts). Incluye un interruptor para **simular el cierre de ciclo**. |
+| 3. Dashboard de progreso | `components/dashboard/ProgressDashboard.jsx`, `GasScale.jsx`, `CycleChart.jsx` | Anillo de % acumulado por objetivo, última sesión con variación, mini-columnas S1…S12, escala GAS (-2…+2) bloqueada hasta el cierre del ciclo con proyección, gráfico de evolución por sesión (Recharts). |
 | 4. Historial de evolución (cascada) | `components/evolution/EvolutionTimeline.jsx`, `SessionRecord.jsx`, `EvolutionForm.jsx` | Sesiones registradas en solo lectura seguidas del formulario editable de la sesión en curso: aciertos/intentos por objetivo (→ %), Actividad realizada / Evolución, Logro, Observaciones y recomendaciones. Al guardar, la sesión pasa a solo lectura y se abre la siguiente. |
 | 5. Vista 360° | `components/interdisciplinary/View360.jsx`, `components/ui/Sheet.jsx` | Panel lateral deslizable (se abre con el botón **Vista 360°** de la barra superior o desde el menú lateral y se cierra con Esc, con la X o haciendo clic fuera) de solo lectura con objetivos, % y tendencia del paciente en las demás especialidades, última observación de cada área y notas compartidas. La ficha queda en una sola columna. |
 | 6. Nuevo ciclo | `components/cycle/NoCycleCard.jsx`, `NewCycleForm.jsx` | Tarjeta **Sin ciclo abierto** cuando la API responde 404 para la especialidad, y formulario (fecha de inicio, frecuencia) para abrir el siguiente ciclo de 12 sesiones; el mismo formulario aparece al completar el ciclo actual. |
@@ -173,7 +173,7 @@ El dashboard calcula en el navegador con `src/utils/progress.js`; el backend tie
 
 - **% de la sesión** = aciertos / intentos (ej. 3 de 10 = 30 %).
 - **% acumulado del objetivo** = promedio de los % de las sesiones registradas. Si el equipo prefiere "último valor" o "avance entre línea base y meta", solo cambia `accumulatedProgress`.
-- **Escala GAS** (se habilita en la sesión 12 o con el interruptor de simulación) a partir del último % registrado, la línea base y la meta:
+- **Escala GAS** (se habilita en la sesión 12) a partir del último % registrado, la línea base y la meta:
   - `≥ meta + 15` → **+2** (subir carga / nuevo objetivo)
   - `≥ meta + 5` → **+1** (subir carga)
   - `≥ meta − 10` → **0** (mantener)
@@ -187,10 +187,9 @@ El dashboard calcula en el navegador con `src/utils/progress.js`; el backend tie
 3. Crear un objetivo nuevo con el botón **+** y verificar que aparece en el banco (persiste al recargar).
 4. Registrar aciertos/intentos en la sesión 4, completar Actividad y Logro y pulsar **Guardar sesión 4**: la sesión pasa a solo lectura, el header cambia a *Sesión 5 de 12* y el dashboard se actualiza con lo que devuelve la API.
 5. Intentar guardar con campos vacíos para ver las validaciones (y las de la API, p. ej. aciertos > intentos).
-6. Activar **Simular cierre de ciclo** para revisar la escala GAS y la decisión de carga.
-7. Pulsar **Generar Reporte PDF**: se abre en una pestaña nueva el PDF generado por el backend.
-8. Cerrar sesión (icono junto al nombre en la barra lateral) e ingresar como `cmendoza` para ver la ficha de Lenguaje.
-9. Cerrar un ciclo (guardando hasta la sesión 12, o con `POST /ciclos/{id}/cierre` desde Swagger) y abrir el siguiente
+6. Pulsar **Generar Reporte PDF**: se abre en una pestaña nueva el PDF generado por el backend.
+7. Cerrar sesión (icono junto al nombre en la barra lateral) e ingresar como `cmendoza` para ver la ficha de Lenguaje.
+8. Cerrar un ciclo (guardando hasta la sesión 12, o con `POST /ciclos/{id}/cierre` desde Swagger) y abrir el siguiente
    desde el bloque *Ciclo completado* del historial o, tras recargar, desde la tarjeta *Sin ciclo abierto*: la ficha
    vuelve a *Sesión 1 de 12* sin objetivos.
 10. Abrir la **Vista 360°** con el botón de la barra superior (o la entrada del menú lateral), revisar el avance de
