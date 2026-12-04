@@ -60,7 +60,7 @@ import pe.sanjuandedios.clinica.web.error.ValidacionException;
 @Slf4j
 public class CicloService {
 
-    private static final String FRECUENCIA_POR_DEFECTO = "1 sesión / semana · 45 min";
+    private static final String FRECUENCIA_POR_DEFECTO = "1 sesión / semana";
     private static final int LINEA_BASE_POR_DEFECTO = 0;
     private static final int META_POR_DEFECTO = 80;
 

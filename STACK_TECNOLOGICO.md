@@ -141,4 +141,4 @@ Clínica San Juan de Dios · Documento de referencia para el equipo de desarroll
 | GET | `/api/v1/pacientes/{id}/vista-360` | Objetivos y progreso en las demás especialidades. |
 | GET | `/api/v1/ciclos/{id}/reporte.pdf` | Reporte PDF de la ficha de evolución. |
 
-Los objetos de `src/data/mockData.js` del prototipo tienen la misma forma que las respuestas esperadas, de modo que la integración se reduce a reemplazar el hook `useClinicalRecord` por llamadas a estos endpoints.
+La forma de las respuestas está documentada en `src/api/clinicaApi.js` y en el OpenAPI de la API (`/swagger-ui.html`).

@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sanjuandedios.clinica.dto.CicloDTO;
+import pe.sanjuandedios.clinica.dto.CitaDTO.PacienteResumenDTO;
 import pe.sanjuandedios.clinica.dto.NotaCompartidaDTO;
 import pe.sanjuandedios.clinica.dto.PacienteDTO;
 import pe.sanjuandedios.clinica.dto.Requests.CrearCicloRequest;
@@ -38,6 +39,16 @@ public class PacienteController {
     private final CicloService cicloService;
     private final Vista360Service vista360Service;
     private final NotaService notaService;
+
+    @GetMapping
+    @Operation(summary = "Busca pacientes por nombre o historia clínica",
+            description = "Todas las palabras de 'q' deben aparecer en el nombre o en el número de historia; no distingue "
+                    + "mayúsculas ni tildes. Devuelve hasta 50 pacientes ordenados por nombre; sin 'q' devuelve una lista vacía.")
+    public List<PacienteResumenDTO> buscar(
+            @Parameter(description = "Texto a buscar", example = "mateo huaman")
+            @RequestParam(value = "q", required = false) String q) {
+        return pacienteService.buscar(q);
+    }
 
     @GetMapping("/{id}")
     @Operation(summary = "Datos básicos del paciente")

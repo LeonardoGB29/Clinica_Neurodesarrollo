@@ -3,6 +3,10 @@ package pe.sanjuandedios.clinica.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.MethodOrderer;
@@ -131,7 +135,7 @@ class ClinicaApiIntegrationTest {
         assertThat(ciclo.get("startDate").asText()).isEqualTo("2026-09-24");
         assertThat(ciclo.get("totalSessions").asInt()).isEqualTo(12);
         assertThat(ciclo.get("currentSession").asInt()).isEqualTo(4);
-        assertThat(ciclo.get("frequency").asText()).isEqualTo("1 sesión / semana · 45 min");
+        assertThat(ciclo.get("frequency").asText()).isEqualTo("1 sesión / semana");
         assertThat(ciclo.get("maxObjectives").asInt()).isEqualTo(3);
         assertThat(ciclo.get("status").asText()).isEqualTo("open");
 
@@ -462,6 +466,97 @@ class ClinicaApiIntegrationTest {
         assertThat(rest.getForEntity("/actuator/health", String.class).getStatusCode()).isEqualTo(HttpStatus.OK);
     }
 
+    // ------------------------------------------------------------------ agenda y búsqueda de pacientes
+
+    /** Primer día hábil desde hoy (hora de Lima): la semilla de citas cubre de lunes a viernes. */
+    private static LocalDate diaHabilConCitas() {
+        LocalDate dia = LocalDate.now(ZoneId.of("America/Lima"));
+        while (dia.getDayOfWeek() == DayOfWeek.SATURDAY || dia.getDayOfWeek() == DayOfWeek.SUNDAY) {
+            dia = dia.plusDays(1);
+        }
+        return dia;
+    }
+
+    @Test
+    @Order(32)
+    void agendaDelDiaDevuelveSoloLasCitasDelProfesionalOrdenadasPorHora() {
+        JsonNode citas = get("/api/v1/agenda?fecha=" + diaHabilConCitas()).getBody();
+
+        assertThat(citas).hasSize(4);
+        String anterior = "";
+        for (JsonNode cita : citas) {
+            assertThat(cita.get("specialtyId").asText()).isEqualTo("TO");
+            assertThat(cita.at("/patient/id").asText()).isNotBlank();
+            assertThat(cita.at("/patient/fullName").asText()).isNotBlank();
+            assertThat(cita.at("/patient/diagnoses").isArray()).isTrue();
+            String hora = cita.get("time").asText();
+            assertThat(hora).isGreaterThan(anterior);
+            anterior = hora;
+        }
+    }
+
+    @Test
+    @Order(33)
+    void agendaSinFechaUsaHoyYCoordinacionVeTodoElCentro() {
+        assertThat(get("/api/v1/agenda").getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<JsonNode> login = rest.postForEntity("/api/v1/auth/login",
+                Map.of("usuario", "coordinador", "clave", "clinica2026"), JsonNode.class);
+        HttpHeaders cabeceras = new HttpHeaders();
+        cabeceras.setBearerAuth(login.getBody().get("token").asText());
+        JsonNode citas = rest.exchange("/api/v1/agenda?fecha=" + diaHabilConCitas(), HttpMethod.GET,
+                new HttpEntity<>(cabeceras), JsonNode.class).getBody();
+
+        assertThat(citas).hasSize(16);
+    }
+
+    @Test
+    @Order(34)
+    void resumenDelMesCuentaLasCitasPorDia() {
+        LocalDate dia = diaHabilConCitas();
+        JsonNode resumen = get("/api/v1/agenda/resumen?mes=" + YearMonth.from(dia)).getBody();
+
+        JsonNode delDia = null;
+        for (JsonNode d : resumen) {
+            if (d.get("date").asText().equals(dia.toString())) {
+                delDia = d;
+            }
+        }
+        assertThat(delDia).isNotNull();
+        assertThat(delDia.get("total").asInt()).isEqualTo(4);
+    }
+
+    @Test
+    @Order(35)
+    void agendaRequiereAutenticacion() {
+        assertThat(rest.getForEntity("/api/v1/agenda", String.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(rest.getForEntity("/api/v1/pacientes?q=mateo", String.class).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    @Order(36)
+    void buscaPacientesPorPalabrasSinImportarTildesNiMayusculas() {
+        JsonNode porNombre = buscar("SEBASTIAN nunez").getBody();
+        assertThat(porNombre).hasSize(1);
+        assertThat(porNombre.get(0).get("fullName").asText()).isEqualTo("Sebastián Andrés Paredes Núñez");
+        assertThat(porNombre.get(0).get("historyNumber").asText()).isEqualTo("HC-2024-0233");
+
+        JsonNode porHistoria = buscar("0234").getBody();
+        assertThat(porHistoria).hasSize(1);
+        assertThat(porHistoria.get(0).get("id").asText()).isEqualTo("pac-0234");
+    }
+
+    @Test
+    @Order(37)
+    void busquedaSinCoincidenciasOSinTextoDevuelveListaVacia() {
+        assertThat(buscar("zzzz").getBody()).isEmpty();
+        assertThat(get("/api/v1/pacientes").getBody()).isEmpty();
+        assertThat(buscar("  ").getBody()).isEmpty();
+        // % y _ no son comodines: se buscan como texto literal.
+        assertThat(buscar("%").getBody()).isEmpty();
+    }
+
     // ------------------------------------------------------------------ utilidades
 
     private HttpHeaders auth() {
@@ -474,6 +569,11 @@ class ClinicaApiIntegrationTest {
 
     private ResponseEntity<JsonNode> get(String url) {
         return rest.exchange(url, HttpMethod.GET, new HttpEntity<>(auth()), JsonNode.class);
+    }
+
+    /** GET /pacientes?q= con el texto como variable de plantilla (RestTemplate se encarga de codificarlo). */
+    private ResponseEntity<JsonNode> buscar(String texto) {
+        return rest.exchange("/api/v1/pacientes?q={q}", HttpMethod.GET, new HttpEntity<>(auth()), JsonNode.class, texto);
     }
 
     private ResponseEntity<JsonNode> post(String url, Object cuerpo) {
