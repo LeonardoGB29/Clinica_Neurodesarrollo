@@ -22,7 +22,6 @@ export default function AppointmentRow({ appointment, onOpen, showSpecialty, isN
       >
         <div className="w-14 shrink-0 text-center">
           <p className="text-sm font-bold tabular-nums text-navy">{appointment.time.slice(0, 5)}</p>
-          <p className="text-xs text-slate-500">{appointment.durationMinutes} min</p>
         </div>
         <Avatar initials={patient.initials} size="md" tone="soft" />
         <div className="min-w-0 flex-1">
