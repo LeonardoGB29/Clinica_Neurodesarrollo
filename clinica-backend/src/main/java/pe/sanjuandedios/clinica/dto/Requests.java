@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 
 /** Cuerpos de las peticiones de escritura. Los nombres de campo coinciden con los del front. */
@@ -21,7 +22,18 @@ public final class Requests {
     /** POST /banco-objetivos. Si no se indica {@code specialtyId} se usa la especialidad del profesional logueado. */
     public record CrearBancoObjetivoRequest(
             @Size(max = 4) String specialtyId,
-            @NotBlank @Size(min = 8, max = 300, message = "Describe el objetivo con más detalle (mín. 8 caracteres).") String text) {}
+            @NotBlank @Size(min = 8, max = 300, message = "Describe el objetivo con más detalle (mín. 8 caracteres).") String text,
+            @Size(max = 10, message = "Máximo 10 pasos por objetivo.")
+            List<@NotBlank @Size(max = 200, message = "Cada paso admite hasta 200 caracteres.") String> steps) {
+
+        public CrearBancoObjetivoRequest(String specialtyId, String text) {
+            this(specialtyId, text, null);
+        }
+    }
+
+    /** POST / PATCH de un subobjetivo (paso) de un objetivo del ciclo. */
+    public record PasoRequest(
+            @NotBlank(message = "Describe el paso.") @Size(max = 200, message = "Cada paso admite hasta 200 caracteres.") String text) {}
 
     /** POST /ciclos/{id}/objetivos. Por defecto baseline = 0 y target = 80 (como en el prototipo). */
     public record ActivarObjetivoRequest(
@@ -41,15 +53,23 @@ public final class Requests {
 
     /**
      * POST /ciclos/{id}/sesiones. {@code number} es opcional: si se envía debe coincidir con la sesión en curso.
-     * {@code evaluations} está indexado por id de objetivo activo del ciclo.
+     * {@code evaluations} está indexado por id de objetivo activo del ciclo y {@code stepEvaluations}
+     * (opcional) por id de paso vigente de esos objetivos.
      */
     public record RegistrarSesionRequest(
             Integer number,
             LocalDate date,
             @NotEmpty Map<String, @Valid EvaluacionRequest> evaluations,
+            Map<String, @Valid EvaluacionRequest> stepEvaluations,
             @NotBlank(message = "Describe la actividad realizada.") String activity,
             @NotBlank(message = "Registra el logro de la sesión.") String achievement,
-            String observations) {}
+            String observations) {
+
+        public RegistrarSesionRequest(Integer number, LocalDate date, Map<String, EvaluacionRequest> evaluations,
+                                      String activity, String achievement, String observations) {
+            this(number, date, evaluations, null, activity, achievement, observations);
+        }
+    }
 
     /** POST /pacientes/{id}/ciclos: abre un nuevo ciclo de 12 sesiones. */
     public record CrearCicloRequest(

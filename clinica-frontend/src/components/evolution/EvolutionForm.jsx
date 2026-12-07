@@ -1,4 +1,4 @@
-import { Activity, Award, CalendarDays, CircleAlert, Eraser, NotebookPen, Save } from "lucide-react";
+import { Activity, Award, CalendarDays, CircleAlert, Eraser, Footprints, NotebookPen, Save } from "lucide-react";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
 import ProgressBar from "../ui/ProgressBar";
@@ -46,6 +46,7 @@ export default function EvolutionForm({
   totalSessions,
   onChange,
   onEvalChange,
+  onStepEvalChange,
   onSave,
   onReset,
 }) {
@@ -161,6 +162,70 @@ export default function EvolutionForm({
                         <CircleAlert size={12} />
                         {error}
                       </p>
+                    )}
+                    {(o.steps ?? []).length > 0 && (
+                      <div className="mt-3 border-t border-slate-100 pt-2">
+                        <p className="mb-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+                          <Footprints size={12} className="text-primary-500" />
+                          Subobjetivos / pasos (opcional: registra los que se trabajaron)
+                        </p>
+                        <ul className="space-y-1.5">
+                          {o.steps.map((st, si) => {
+                            const sev = draft.stepEvaluations?.[st.id] ?? { hits: "", total: "10" };
+                            const sv = successRate(sev);
+                            const stepError = err(st.id);
+                            return (
+                              <li key={st.id} className="pl-3">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="text-xs font-semibold text-slate-500">
+                                    {i + 1}.{si + 1}
+                                  </span>
+                                  <p className="min-w-[160px] flex-1 text-sm text-slate-700">{st.text}</p>
+                                  <div className="flex items-center gap-2 text-sm text-slate-600">
+                                    <input
+                                      type="number"
+                                      onWheel={blurOnWheel}
+                                      min={0}
+                                      inputMode="numeric"
+                                      className="input h-8 w-16 text-center text-sm"
+                                      placeholder="0"
+                                      value={sev.hits}
+                                      onChange={(e) => onStepEvalChange(st.id, { hits: e.target.value })}
+                                      aria-label={`Aciertos del paso ${st.text}`}
+                                    />
+                                    <span>de</span>
+                                    <input
+                                      type="number"
+                                      onWheel={blurOnWheel}
+                                      min={1}
+                                      inputMode="numeric"
+                                      className="input h-8 w-16 text-center text-sm"
+                                      value={sev.total}
+                                      onChange={(e) => onStepEvalChange(st.id, { total: e.target.value })}
+                                      aria-label={`Intentos del paso ${st.text}`}
+                                    />
+                                    <span
+                                      className={`ml-1 min-w-[52px] rounded-full px-2 py-0.5 text-center text-xs font-bold ${
+                                        sv === null || String(sev.hits).trim() === ""
+                                          ? "bg-slate-100 text-slate-500"
+                                          : "bg-primary-50 text-primary-700"
+                                      }`}
+                                    >
+                                      {sv === null || String(sev.hits).trim() === "" ? "— %" : `${sv}%`}
+                                    </span>
+                                  </div>
+                                </div>
+                                {stepError && (
+                                  <p className="mt-1 inline-flex items-center gap-1 text-xs text-rose-600">
+                                    <CircleAlert size={12} />
+                                    {stepError}
+                                  </p>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
                     )}
                   </li>
                 );

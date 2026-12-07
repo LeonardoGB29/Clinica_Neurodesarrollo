@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Orbit } from "lucide-react";
+import { Orbit, Save } from "lucide-react";
 import logo from "../../assets/logo-horizontal.svg";
 import { API_URL, errorMessage } from "../../api/client";
 import { useClinicalRecord } from "../../hooks/useClinicalRecord";
@@ -12,6 +12,7 @@ import View360 from "../interdisciplinary/View360";
 import Sidebar from "../layout/Sidebar";
 import Topbar from "../layout/Topbar";
 import ObjectivesPanel from "../objectives/ObjectivesPanel";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import Sheet from "../ui/Sheet";
 import { ErrorScreen, LoadingScreen } from "../ui/StatusScreen";
 
@@ -38,6 +39,25 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
   const close360 = useCallback(() => setView360Open(false), []);
 
   const notify = (result) => push(result.message, result.ok ? "success" : "error");
+
+  /** Doble confirmación: el botón de guardar abre un diálogo; solo al confirmarlo se registra la sesión. */
+  const [confirmingSave, setConfirmingSave] = useState(false);
+  const cancelSave = useCallback(() => setConfirmingSave(false), []);
+
+  const requestSave = () => {
+    if (saving) return;
+    if (Object.keys(record.draftErrors ?? {}).length) {
+      // Con errores no se pide confirmación: se muestran los campos pendientes.
+      handleSave();
+      return;
+    }
+    setConfirmingSave(true);
+  };
+
+  const confirmSave = async () => {
+    await handleSave();
+    setConfirmingSave(false);
+  };
 
   const handleSave = async () => {
     if (saving) return;
@@ -188,11 +208,13 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
                 draft={record.draft}
                 cycleClosed={record.cycleClosed}
                 onGeneratePdf={handleGeneratePdf}
-                onSave={handleSave}
+                onSave={requestSave}
                 onOpenNextCycle={focusNewCycleForm}
               />
 
               <div className="space-y-6">
+                  <ProgressDashboard objectives={record.objectives} sessions={record.sessions} cycle={record.cycle} />
+
                   <ObjectivesPanel
                     objectives={record.objectives}
                     availableFromBank={record.availableFromBank}
@@ -204,10 +226,11 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
                     onCreate={record.actions.createObjective}
                     onRemove={handleRemoveObjective}
                     onUpdate={record.actions.updateObjective}
+                    onAddStep={record.actions.addStep}
+                    onEditStep={record.actions.editStep}
+                    onRemoveStep={record.actions.removeStep}
                     notify={notify}
                   />
-
-                  <ProgressDashboard objectives={record.objectives} sessions={record.sessions} cycle={record.cycle} />
 
                   <EvolutionTimeline
                     sessions={record.sessions}
@@ -219,7 +242,7 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
                     errors={record.draftErrors}
                     showErrors={showErrors}
                     actions={record.actions}
-                    onSave={handleSave}
+                    onSave={requestSave}
                     onOpenCycle={handleOpenCycle}
                     savedSession={savedSession}
                     openingCycle={openingCycle}
@@ -234,6 +257,18 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
           </footer>
         </main>
       </div>
+
+      {record.draft && (
+        <ConfirmDialog
+          open={confirmingSave}
+          title={`¿Guardar la sesión ${record.draft.number}?`}
+          confirmLabel={saving ? "Guardando…" : `Sí, guardar sesión ${record.draft.number}`}
+          confirmIcon={Save}
+          busy={saving}
+          onConfirm={confirmSave}
+          onCancel={cancelSave}
+        />
+      )}
 
       {/* Vista 360° interdisciplinaria: panel lateral sobre la ficha (botón de la barra superior o menú) */}
       <Sheet

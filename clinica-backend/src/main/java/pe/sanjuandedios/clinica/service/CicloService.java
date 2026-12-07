@@ -16,6 +16,7 @@ import pe.sanjuandedios.clinica.domain.Especialidad;
 import pe.sanjuandedios.clinica.domain.EstadoCiclo;
 import pe.sanjuandedios.clinica.domain.ObjetivoCiclo;
 import pe.sanjuandedios.clinica.domain.Paciente;
+import pe.sanjuandedios.clinica.domain.PasoObjetivo;
 import pe.sanjuandedios.clinica.domain.Profesional;
 import pe.sanjuandedios.clinica.domain.ResultadoGas;
 import pe.sanjuandedios.clinica.domain.Sesion;
@@ -24,6 +25,7 @@ import pe.sanjuandedios.clinica.domain.progreso.ProgresoService;
 import pe.sanjuandedios.clinica.domain.progreso.SesionRegistrada;
 import pe.sanjuandedios.clinica.dto.CicloDTO;
 import pe.sanjuandedios.clinica.dto.ObjetivoActivoDTO;
+import pe.sanjuandedios.clinica.dto.PasoDTO;
 import pe.sanjuandedios.clinica.dto.ProgresoCicloDTO;
 import pe.sanjuandedios.clinica.dto.ProgresoCicloDTO.GasDTO;
 import pe.sanjuandedios.clinica.dto.ProgresoCicloDTO.ProgresoObjetivoDTO;
@@ -33,6 +35,7 @@ import pe.sanjuandedios.clinica.dto.Requests.ActivarObjetivoRequest;
 import pe.sanjuandedios.clinica.dto.Requests.AjustarObjetivoRequest;
 import pe.sanjuandedios.clinica.dto.Requests.CrearCicloRequest;
 import pe.sanjuandedios.clinica.dto.Requests.EvaluacionRequest;
+import pe.sanjuandedios.clinica.dto.Requests.PasoRequest;
 import pe.sanjuandedios.clinica.dto.Requests.RegistrarSesionRequest;
 import pe.sanjuandedios.clinica.dto.SesionDTO;
 import pe.sanjuandedios.clinica.mapper.CicloMapper;
@@ -43,6 +46,7 @@ import pe.sanjuandedios.clinica.repository.CicloRepository;
 import pe.sanjuandedios.clinica.repository.EspecialidadRepository;
 import pe.sanjuandedios.clinica.repository.ObjetivoCicloRepository;
 import pe.sanjuandedios.clinica.repository.PacienteRepository;
+import pe.sanjuandedios.clinica.repository.PasoObjetivoRepository;
 import pe.sanjuandedios.clinica.repository.ProfesionalRepository;
 import pe.sanjuandedios.clinica.repository.ResultadoGasRepository;
 import pe.sanjuandedios.clinica.repository.SesionRepository;
@@ -70,6 +74,7 @@ public class CicloService {
     private final ProfesionalRepository profesionalRepository;
     private final BancoObjetivoRepository bancoObjetivoRepository;
     private final ObjetivoCicloRepository objetivoCicloRepository;
+    private final PasoObjetivoRepository pasoObjetivoRepository;
     private final SesionRepository sesionRepository;
     private final ResultadoGasRepository resultadoGasRepository;
     private final ProgresoService progresoService;
@@ -200,6 +205,10 @@ public class CicloService {
                 .orden(primerOrdenLibre(activos, ciclo.getMaxObjetivos()))
                 .activo(true)
                 .build();
+        // Los pasos sugeridos en el banco se copian al ciclo; desde aquí se editan sin tocar el banco.
+        for (String paso : banco.getPasos()) {
+            objetivo.agregarPaso(nuevoIdPaso(), paso);
+        }
         return objetivoMapper.toDto(objetivoCicloRepository.save(objetivo));
     }
 
@@ -225,6 +234,51 @@ public class CicloService {
     public void retirarObjetivo(String cicloId, String objetivoId, UsuarioAutenticado usuario) {
         cargarAbiertoParaEdicion(cicloId, usuario);
         cargarObjetivoActivo(cicloId, objetivoId).retirar();
+    }
+
+    // ------------------------------------------------------------------ subobjetivos (pasos)
+
+    /** Agrega un subobjetivo (paso) al final de un objetivo activo. El objetivo principal no se edita. */
+    @Transactional
+    public PasoDTO agregarPaso(String cicloId, String objetivoId, PasoRequest request, UsuarioAutenticado usuario) {
+        cargarAbiertoParaEdicion(cicloId, usuario);
+        ObjetivoCiclo objetivo = cargarObjetivoActivo(cicloId, objetivoId);
+        List<PasoObjetivo> pasos = pasoObjetivoRepository.findByObjetivoCicloIdAndActivoTrueOrderByOrdenAsc(objetivoId);
+        if (pasos.size() >= PasoObjetivo.MAX_PASOS) {
+            throw new ReglaNegocioException("Límite alcanzado: máximo %d pasos por objetivo.".formatted(PasoObjetivo.MAX_PASOS));
+        }
+        String texto = textoPaso(request);
+        validarPasoNoRepetido(pasos, texto, null);
+        int orden = pasos.stream().mapToInt(PasoObjetivo::getOrden).max().orElse(0) + 1;
+        PasoObjetivo paso = PasoObjetivo.builder()
+                .id(nuevoIdPaso())
+                .objetivoCiclo(objetivo)
+                .texto(texto)
+                .orden(orden)
+                .activo(true)
+                .build();
+        return objetivoMapper.toDto(pasoObjetivoRepository.save(paso));
+    }
+
+    /** Edita el texto de un paso. Las sesiones ya guardadas conservan el texto que tenía el paso. */
+    @Transactional
+    public PasoDTO editarPaso(String cicloId, String objetivoId, String pasoId, PasoRequest request,
+                              UsuarioAutenticado usuario) {
+        cargarAbiertoParaEdicion(cicloId, usuario);
+        cargarObjetivoActivo(cicloId, objetivoId);
+        PasoObjetivo paso = cargarPasoActivo(objetivoId, pasoId);
+        String texto = textoPaso(request);
+        validarPasoNoRepetido(pasoObjetivoRepository.findByObjetivoCicloIdAndActivoTrueOrderByOrdenAsc(objetivoId), texto, pasoId);
+        paso.setTexto(texto);
+        return objetivoMapper.toDto(paso);
+    }
+
+    /** Retira un paso del objetivo (se conserva en las sesiones ya registradas). */
+    @Transactional
+    public void retirarPaso(String cicloId, String objetivoId, String pasoId, UsuarioAutenticado usuario) {
+        cargarAbiertoParaEdicion(cicloId, usuario);
+        cargarObjetivoActivo(cicloId, objetivoId);
+        cargarPasoActivo(objetivoId, pasoId).setActivo(false);
     }
 
     // ------------------------------------------------------------------ sesiones
@@ -265,6 +319,25 @@ public class CicloService {
             }
         });
 
+        Map<String, EvaluacionRequest> evaluacionesPaso =
+                request.stepEvaluations() != null ? request.stepEvaluations() : Map.of();
+        Map<String, PasoObjetivo> pasos = evaluacionesPaso.isEmpty() ? Map.of()
+                : pasoObjetivoRepository.findActivosDelCiclo(cicloId).stream()
+                        .collect(Collectors.toMap(PasoObjetivo::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+        List<String> pasosDesconocidos = evaluacionesPaso.keySet().stream()
+                .filter(id -> !pasos.containsKey(id))
+                .toList();
+        if (!pasosDesconocidos.isEmpty()) {
+            throw new ValidacionException("Las evaluaciones referencian pasos que no están vigentes en el ciclo: "
+                    + String.join(", ", pasosDesconocidos));
+        }
+        evaluacionesPaso.forEach((id, ev) -> {
+            if (ev.hits() > ev.total()) {
+                throw new ValidacionException("Paso %s: los aciertos (%d) no pueden superar los intentos (%d)."
+                        .formatted(id, ev.hits(), ev.total()));
+            }
+        });
+
         Profesional profesional = resolverProfesional(null, usuario, ciclo);
         Sesion sesion = Sesion.builder()
                 .ciclo(ciclo)
@@ -279,6 +352,12 @@ public class CicloService {
             EvaluacionRequest ev = request.evaluations().get(id);
             if (ev != null) {
                 sesion.agregarEvaluacion(objetivo, ev.hits(), ev.total());
+            }
+        });
+        pasos.forEach((id, paso) -> {
+            EvaluacionRequest ev = evaluacionesPaso.get(id);
+            if (ev != null) {
+                sesion.agregarEvaluacionPaso(paso, ev.hits(), ev.total());
             }
         });
         Sesion guardada = sesionRepository.save(sesion);
@@ -314,6 +393,35 @@ public class CicloService {
             throw new ReglaNegocioException("El objetivo %s ya fue retirado del ciclo.".formatted(objetivoId));
         }
         return objetivo;
+    }
+
+    private PasoObjetivo cargarPasoActivo(String objetivoId, String pasoId) {
+        PasoObjetivo paso = pasoObjetivoRepository.findByIdAndObjetivoCicloId(pasoId, objetivoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Paso del objetivo", pasoId));
+        if (!paso.isActivo()) {
+            throw new ReglaNegocioException("El paso %s ya fue retirado del objetivo.".formatted(pasoId));
+        }
+        return paso;
+    }
+
+    private String nuevoIdPaso() {
+        return "paso-" + pasoObjetivoRepository.siguienteSecuencia();
+    }
+
+    private static String textoPaso(PasoRequest request) {
+        String texto = request.text() == null ? "" : request.text().trim().replaceAll("\\s+", " ");
+        if (texto.isEmpty()) {
+            throw new ValidacionException("Describe el paso.");
+        }
+        return texto;
+    }
+
+    private static void validarPasoNoRepetido(List<PasoObjetivo> pasos, String texto, String excluirId) {
+        boolean repetido = pasos.stream()
+                .anyMatch(p -> !p.getId().equals(excluirId) && p.getTexto().equalsIgnoreCase(texto));
+        if (repetido) {
+            throw new ReglaNegocioException("El objetivo ya tiene un paso con ese texto.");
+        }
     }
 
     /** Profesional que firma la operación: el del usuario; si no tiene (coordinación), el indicado o el responsable del ciclo. */

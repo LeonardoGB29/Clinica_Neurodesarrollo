@@ -83,8 +83,13 @@ export default function SessionRecord({ session, objectives, expanded, onToggle,
                 {objectives.map((o, i) => {
                   const ev = session.evaluations?.[o.id];
                   const v = successRate(ev);
+                  // Pasos evaluados en esta sesión, con el texto que tenían al guardarla.
+                  const steps = Object.entries(session.stepEvaluations ?? {}).filter(
+                    ([, sev]) => sev.objectiveId === o.id
+                  );
                   return (
-                    <li key={o.id} className="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-sm">
+                    <li key={o.id} className="text-sm">
+                    <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: seriesColor(i) }} />
                       <div className="min-w-0">
                         <p className="truncate text-slate-700" title={o.text}>
@@ -104,6 +109,23 @@ export default function SessionRecord({ session, objectives, expanded, onToggle,
                           </>
                         )}
                       </span>
+                    </div>
+                    {steps.length > 0 && (
+                      <ul className="mt-1.5 space-y-1 border-l-2 border-slate-200 pl-3 ml-1">
+                        {steps.map(([stepId, sev]) => {
+                          const sv = successRate(sev);
+                          return (
+                            <li key={stepId} className="grid grid-cols-[1fr_auto] items-center gap-3 text-xs">
+                              <span className="text-slate-600">Paso: {sev.text}</span>
+                              <span className="tabular-nums text-slate-500">
+                                <span className="font-semibold text-navy">{sv === null ? "—" : `${sv}%`}</span> ·{" "}
+                                {sev.hits} de {sev.total}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
                     </li>
                   );
                 })}

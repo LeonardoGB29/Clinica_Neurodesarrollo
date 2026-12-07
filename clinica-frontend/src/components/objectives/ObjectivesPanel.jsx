@@ -1,16 +1,17 @@
 import { useState } from "react";
-import { Check, ChevronDown, CircleAlert, ListChecks, Plus, Target, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, ListChecks, Lock, Plus, Target, Trash2, X } from "lucide-react";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import BankPicker from "./BankPicker";
+import StepsEditor from "./StepsEditor";
 import { blurOnWheel } from "../../utils/inputs";
 import { lastScore } from "../../utils/progress";
 import { seriesColor } from "../../utils/theme";
 
 const clampPct = (value) => Math.max(0, Math.min(100, Number(value) || 0));
 
-function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate }) {
+function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate, stepActions, notify }) {
   const [confirming, setConfirming] = useState(false);
   const last = lastScore(sessions, objective.id);
   const color = seriesColor(index);
@@ -25,7 +26,10 @@ function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate }) {
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="font-medium leading-snug text-navy">{objective.text}</p>
+        <p className="font-medium leading-snug text-navy" title="El objetivo principal no se edita; sus pasos sí">
+          {objective.text}
+          <Lock size={11} className="no-print ml-1.5 inline align-baseline text-slate-400" aria-hidden="true" />
+        </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
           <label className="inline-flex items-center gap-1.5">
             Línea base
@@ -59,6 +63,13 @@ function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate }) {
           <span className="text-slate-500">Desde la sesión {objective.addedInSession}</span>
           {last !== null && <Badge tone="primary">Última sesión: {last}%</Badge>}
         </div>
+        <StepsEditor
+          objective={objective}
+          onAdd={stepActions.onAdd}
+          onEdit={stepActions.onEdit}
+          onRemove={stepActions.onRemove}
+          notify={notify}
+        />
       </div>
 
       <div className="no-print shrink-0">
@@ -95,10 +106,28 @@ export default function ObjectivesPanel({
   onCreate,
   onRemove,
   onUpdate,
+  onAddStep,
+  onEditStep,
+  onRemoveStep,
   notify,
 }) {
   const [selected, setSelected] = useState("");
   const [newText, setNewText] = useState("");
+  /** Pasos del objetivo nuevo: se guardan con él en el banco de la especialidad. */
+  const [newSteps, setNewSteps] = useState([]);
+  const [newStep, setNewStep] = useState("");
+  const stepActions = { onAdd: onAddStep, onEdit: onEditStep, onRemove: onRemoveStep };
+
+  const pushNewStep = () => {
+    const clean = newStep.trim().replace(/\s+/g, " ");
+    if (!clean || newSteps.length >= 10) return;
+    if (newSteps.some((st) => st.toLowerCase() === clean.toLowerCase())) {
+      setNewStep("");
+      return;
+    }
+    setNewSteps((list) => [...list, clean]);
+    setNewStep("");
+  };
   const [busy, setBusy] = useState(false);
   /** Plegado por defecto para ahorrar espacio; abierto si aún no hay objetivos (hay que agregarlos). */
   const [open, setOpen] = useState(objectives.length === 0);
@@ -121,9 +150,18 @@ export default function ObjectivesPanel({
     if (busy) return;
     setBusy(true);
     try {
-      const res = await onCreate(newText);
+      // Un paso escrito y no agregado con "+" también se incluye.
+      const pending = newStep.trim();
+      const steps = pending && !newSteps.some((st) => st.toLowerCase() === pending.toLowerCase())
+        ? [...newSteps, pending]
+        : newSteps;
+      const res = await onCreate(newText, steps);
       notify(res);
-      if (res.ok) setNewText("");
+      if (res.ok) {
+        setNewText("");
+        setNewSteps([]);
+        setNewStep("");
+      }
     } finally {
       setBusy(false);
     }
@@ -175,29 +213,76 @@ export default function ObjectivesPanel({
           <label className="label" htmlFor="new-objective">
             ¿No está en el banco? Crea uno nuevo
           </label>
+          <input
+            id="new-objective"
+            className="input"
+            placeholder="Ej. Escribir su nombre"
+            value={newText}
+            onChange={(e) => setNewText(e.target.value)}
+            maxLength={160}
+          />
+
+          <p className="label mt-3">Subobjetivos / pasos para alcanzarlo</p>
+          {newSteps.length > 0 && (
+            <ol className="mb-2 space-y-1">
+              {newSteps.map((st, i) => (
+                <li key={st} className="flex items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm text-slate-700">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-white text-[11px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                    {i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">{st}</span>
+                  <button
+                    type="button"
+                    onClick={() => setNewSteps((list) => list.filter((x) => x !== st))}
+                    className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    aria-label={`Quitar el paso ${st}`}
+                  >
+                    <X size={14} />
+                  </button>
+                </li>
+              ))}
+            </ol>
+          )}
           <div className="flex gap-2">
             <input
-              id="new-objective"
               className="input"
-              placeholder="Ej. Enhebrar cuentas pequeñas en un cordón"
-              value={newText}
-              onChange={(e) => setNewText(e.target.value)}
-              maxLength={160}
+              placeholder={newSteps.length ? "Otro paso…" : "Ej. Permanecer sentado"}
+              value={newStep}
+              onChange={(e) => setNewStep(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  pushNewStep();
+                }
+              }}
+              maxLength={200}
+              disabled={newSteps.length >= 10}
+              aria-label="Nuevo paso del objetivo"
             />
             <Button
-              type="submit"
-              variant="accent"
+              variant="outline"
               size="icon"
               icon={Plus}
-              aria-label="Crear objetivo y guardarlo en el banco"
-              title="Crear objetivo y guardarlo en el banco"
-              disabled={newText.trim().length < 8 || busy}
+              onClick={pushNewStep}
+              disabled={!newStep.trim() || newSteps.length >= 10}
+              aria-label="Agregar paso"
+              title="Agregar paso"
             />
           </div>
+
+          <Button
+            type="submit"
+            variant="accent"
+            icon={Plus}
+            className="mt-3 w-full sm:w-auto"
+            disabled={newText.trim().length < 8 || busy}
+          >
+            Crear objetivo
+          </Button>
           <p className="mt-1 text-xs text-slate-500">
             {canAdd
-              ? `Se guardará en el banco de ${specialty.short} y se activará en este ciclo.`
-              : `Sin cupo en este ciclo: se guardará en el banco de ${specialty.short} para futuros usos.`}
+              ? `Se guardará con sus pasos en el banco de ${specialty.short} (visible para todos los profesionales de la especialidad) y se activará en este ciclo.`
+              : `Sin cupo en este ciclo: se guardará con sus pasos en el banco de ${specialty.short} para futuros usos.`}
           </p>
         </form>
       </div>
@@ -219,6 +304,8 @@ export default function ObjectivesPanel({
             sessions={sessions}
             onRemove={onRemove}
             onUpdate={onUpdate}
+            stepActions={stepActions}
+            notify={notify}
           />
         ))}
         {!objectives.length && (

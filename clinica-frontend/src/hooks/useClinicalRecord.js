@@ -8,16 +8,24 @@ const EMPTY_EVALUATION = { hits: "", total: "10" };
 /** Espera antes de enviar el PATCH de línea base / meta mientras el usuario sigue escribiendo. */
 const PATCH_DEBOUNCE_MS = 600;
 
-/** Crea el borrador vacío de la sesión indicada a partir de los objetivos activos. */
+/** Ids de todos los subobjetivos (pasos) vigentes de los objetivos activos. */
+const stepIdsOf = (objectives) => objectives.flatMap((o) => (o.steps ?? []).map((st) => st.id));
+
+/** Crea el borrador vacío de la sesión indicada a partir de los objetivos activos (y sus pasos). */
 function buildDraft(sessionNumber, objectives) {
   const evaluations = {};
   objectives.forEach((o) => {
     evaluations[o.id] = { ...EMPTY_EVALUATION };
   });
+  const stepEvaluations = {};
+  stepIdsOf(objectives).forEach((id) => {
+    stepEvaluations[id] = { ...EMPTY_EVALUATION };
+  });
   return {
     number: sessionNumber,
     date: todayIso(),
     evaluations,
+    stepEvaluations,
     activity: "",
     achievement: "",
     observations: "",
@@ -31,8 +39,15 @@ function syncDraftObjectives(draft, objectives) {
   objectives.forEach((o) => {
     evaluations[o.id] = draft.evaluations[o.id] ?? { ...EMPTY_EVALUATION };
   });
-  return { ...draft, evaluations };
+  const stepEvaluations = {};
+  stepIdsOf(objectives).forEach((id) => {
+    stepEvaluations[id] = draft.stepEvaluations?.[id] ?? { ...EMPTY_EVALUATION };
+  });
+  return { ...draft, evaluations, stepEvaluations };
 }
+
+/** Un paso se evalúa solo si se escribieron aciertos (los pasos son opcionales en la sesión). */
+const isStepFilled = (ev) => ev && String(ev.hits ?? "").trim() !== "";
 
 /** GET /pacientes/{id}/ciclos y GET /ciclos/{id} devuelven { ...cycle, objectives }. */
 function splitCycle(dto) {
@@ -211,16 +226,20 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
     [cycleId, specialtyBank, refreshCycle]
   );
 
-  /** Crea un objetivo nuevo en el banco (POST /banco-objetivos) y lo activa si hay cupo. */
+  /**
+   * Crea un objetivo nuevo en el banco de la especialidad (POST /banco-objetivos) con sus subobjetivos (pasos)
+   * y lo activa si hay cupo. Queda disponible para todos los profesionales de la especialidad.
+   */
   const createObjective = useCallback(
-    async (text) => {
+    async (text, steps = []) => {
       if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
       const clean = String(text ?? "").trim().replace(/\s+/g, " ");
       if (clean.length < 8) return { ok: false, message: "Describe el objetivo con más detalle (mín. 8 caracteres)." };
+      const cleanSteps = steps.map((st) => String(st ?? "").trim().replace(/\s+/g, " ")).filter(Boolean);
 
       let bankItem;
       try {
-        bankItem = await api.crearObjetivoBanco(clean, specialtyId);
+        bankItem = await api.crearObjetivoBanco(clean, specialtyId, cleanSteps);
       } catch (err) {
         return failure(err);
       }
@@ -353,6 +372,67 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
     [flushObjectivePatch]
   );
 
+  // ------------------------------------------------------------------ subobjetivos (pasos)
+  /** Reemplaza los pasos de un objetivo en el estado y alinea el borrador. */
+  const setObjectiveSteps = useCallback((objectiveId, updateSteps) => {
+    const current = dataRef.current;
+    if (!current) return;
+    const nextObjectives = current.objectives.map((o) =>
+      o.id === objectiveId ? { ...o, steps: updateSteps(o.steps ?? []) } : o
+    );
+    setData((prev) => (prev ? { ...prev, objectives: nextObjectives } : prev));
+    setDraft((prev) => syncDraftObjectives(prev, nextObjectives));
+  }, []);
+
+  /** Agrega un subobjetivo (paso) al objetivo (POST /ciclos/{id}/objetivos/{objetivoId}/pasos). */
+  const addStep = useCallback(
+    async (objectiveId, text) => {
+      if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
+      const clean = String(text ?? "").trim().replace(/\s+/g, " ");
+      if (!clean) return { ok: false, message: "Describe el paso." };
+      try {
+        const step = await api.agregarPaso(cycleId, objectiveId, clean);
+        setObjectiveSteps(objectiveId, (steps) => [...steps, step]);
+        return { ok: true, message: "Paso agregado al objetivo." };
+      } catch (err) {
+        return failure(err);
+      }
+    },
+    [cycleId, setObjectiveSteps]
+  );
+
+  /** Edita el texto de un paso (PATCH). Las sesiones ya guardadas conservan el texto anterior. */
+  const editStep = useCallback(
+    async (objectiveId, stepId, text) => {
+      if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
+      const clean = String(text ?? "").trim().replace(/\s+/g, " ");
+      if (!clean) return { ok: false, message: "Describe el paso." };
+      try {
+        const step = await api.editarPaso(cycleId, objectiveId, stepId, clean);
+        setObjectiveSteps(objectiveId, (steps) => steps.map((st) => (st.id === stepId ? step : st)));
+        return { ok: true, message: "Paso actualizado." };
+      } catch (err) {
+        return failure(err);
+      }
+    },
+    [cycleId, setObjectiveSteps]
+  );
+
+  /** Retira un paso del objetivo (DELETE). Sus evaluaciones previas se conservan en el historial. */
+  const removeStep = useCallback(
+    async (objectiveId, stepId) => {
+      if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
+      try {
+        await api.retirarPaso(cycleId, objectiveId, stepId);
+        setObjectiveSteps(objectiveId, (steps) => steps.filter((st) => st.id !== stepId));
+        return { ok: true, message: "Paso retirado del objetivo." };
+      } catch (err) {
+        return failure(err);
+      }
+    },
+    [cycleId, setObjectiveSteps]
+  );
+
   // ------------------------------------------------------------------ borrador de la sesión en curso
   const updateDraft = useCallback((patch) => {
     setDraft((prev) => (prev ? { ...prev, ...patch } : prev));
@@ -372,6 +452,20 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
     );
   }, []);
 
+  const updateStepEvaluation = useCallback((stepId, patch) => {
+    setDraft((prev) =>
+      prev
+        ? {
+            ...prev,
+            stepEvaluations: {
+              ...prev.stepEvaluations,
+              [stepId]: { ...(prev.stepEvaluations?.[stepId] ?? EMPTY_EVALUATION), ...patch },
+            },
+          }
+        : prev
+    );
+  }, []);
+
   const resetDraft = useCallback(() => {
     if (cycle) setDraft(buildDraft(cycle.currentSession, objectives));
   }, [cycle, objectives]);
@@ -384,6 +478,12 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
       const ev = draft.evaluations[o.id];
       if (successRate(ev) === null) errors[o.id] = "Registra aciertos e intentos.";
       else if (Number(ev.hits) > Number(ev.total)) errors[o.id] = "Los aciertos no pueden superar los intentos.";
+      (o.steps ?? []).forEach((st) => {
+        const sev = draft.stepEvaluations?.[st.id];
+        if (!isStepFilled(sev)) return;
+        if (successRate(sev) === null) errors[st.id] = "Registra aciertos e intentos válidos.";
+        else if (Number(sev.hits) > Number(sev.total)) errors[st.id] = "Los aciertos no pueden superar los intentos.";
+      });
     });
     if (!draft.activity.trim()) errors.activity = "Describe la actividad realizada.";
     if (!draft.achievement.trim()) errors.achievement = "Registra el logro de la sesión.";
@@ -410,6 +510,15 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
           const ev = draft.evaluations[o.id];
           return [o.id, { hits: Number(ev.hits), total: Number(ev.total) }];
         })
+      ),
+      stepEvaluations: Object.fromEntries(
+        objectives
+          .flatMap((o) => o.steps ?? [])
+          .filter((st) => isStepFilled(draft.stepEvaluations?.[st.id]))
+          .map((st) => {
+            const ev = draft.stepEvaluations[st.id];
+            return [st.id, { hits: Number(ev.hits), total: Number(ev.total) }];
+          })
       ),
       activity: draft.activity.trim(),
       achievement: draft.achievement.trim(),
@@ -535,8 +644,12 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
       createObjective,
       removeObjective,
       updateObjective,
+      addStep,
+      editStep,
+      removeStep,
       updateDraft,
       updateEvaluation,
+      updateStepEvaluation,
       saveSession,
       resetDraft,
       fetchReportPdf,

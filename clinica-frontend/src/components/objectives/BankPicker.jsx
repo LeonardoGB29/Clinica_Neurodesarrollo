@@ -50,7 +50,11 @@ export default function BankPicker({ bank, selectedId, onSelect, disabled, speci
   const listId = useId();
 
   // El texto normalizado se calcula una sola vez por cambio del banco, no en cada tecla.
-  const indexed = useMemo(() => bank.map((b) => ({ ...b, haystack: normalize(b.text) })), [bank]);
+  // Se busca en el objetivo y en sus pasos (subobjetivos).
+  const indexed = useMemo(
+    () => bank.map((b) => ({ ...b, haystack: normalize([b.text, ...(b.steps ?? [])].join(" ")) })),
+    [bank]
+  );
   const words = useMemo(() => keywords(query), [query]);
   const matches = useMemo(
     () => (words.length ? indexed.filter((b) => words.every((w) => b.haystack.includes(w))) : indexed),
@@ -174,6 +178,17 @@ export default function BankPicker({ bank, selectedId, onSelect, disabled, speci
                   <Check size={14} className={`mt-0.5 shrink-0 ${active ? "text-primary-600" : "invisible"}`} />
                   <span className="min-w-0 flex-1">
                     <Highlight text={b.text} words={words} />
+                    {b.steps?.length > 0 && (
+                      <span className="mt-0.5 block text-xs font-normal text-slate-500">
+                        {b.steps.length} {b.steps.length === 1 ? "paso" : "pasos"}:{" "}
+                        {b.steps.map((st, i) => (
+                          <span key={st}>
+                            {i > 0 && " · "}
+                            <Highlight text={st} words={words} />
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </span>
                 </li>
               );

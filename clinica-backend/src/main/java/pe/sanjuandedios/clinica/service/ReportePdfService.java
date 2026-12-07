@@ -22,8 +22,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.sanjuandedios.clinica.domain.Ciclo;
 import pe.sanjuandedios.clinica.domain.EvaluacionObjetivo;
+import pe.sanjuandedios.clinica.domain.EvaluacionPaso;
 import pe.sanjuandedios.clinica.domain.ObjetivoCiclo;
 import pe.sanjuandedios.clinica.domain.Paciente;
+import pe.sanjuandedios.clinica.domain.PasoObjetivo;
 import pe.sanjuandedios.clinica.domain.Profesional;
 import pe.sanjuandedios.clinica.domain.Sesion;
 import pe.sanjuandedios.clinica.domain.progreso.NivelGas;
@@ -149,7 +151,14 @@ public class ReportePdfService {
         for (ObjetivoCiclo objetivo : objetivos) {
             Integer ultimo = progresoService.ultimoPuntaje(sesiones, objetivo.getId());
             NivelGas gas = progresoService.calcularGas(ultimo, objetivo.getLineaBase(), objetivo.getMeta());
-            tabla.addCell(celda(new Phrase(objetivo.getBancoObjetivo().getTexto(), TEXTO)));
+            Phrase textoObjetivo = new Phrase(objetivo.getBancoObjetivo().getTexto(), TEXTO);
+            if (!objetivo.getPasos().isEmpty()) {
+                textoObjetivo.add(new Phrase("\nSubobjetivos (pasos):", ETIQUETA));
+                for (PasoObjetivo paso : objetivo.getPasos()) {
+                    textoObjetivo.add(new Phrase("\n  " + paso.getOrden() + ". " + paso.getTexto(), TEXTO));
+                }
+            }
+            tabla.addCell(celda(textoObjetivo));
             tabla.addCell(celdaCentrada(objetivo.getLineaBase() + " %"));
             tabla.addCell(celdaCentrada(objetivo.getMeta() + " %"));
             tabla.addCell(celdaCentrada(progresoService.progresoAcumulado(sesiones, objetivo.getId()) + " %"));
@@ -172,6 +181,16 @@ public class ReportePdfService {
             evaluaciones.append("  • ").append(evaluacion.getObjetivoCiclo().getBancoObjetivo().getTexto())
                     .append(": ").append(evaluacion.getAciertos()).append(" de ").append(evaluacion.getIntentos())
                     .append(" (").append(tasa == null ? "—" : tasa + " %").append(")\n");
+            String objetivoId = evaluacion.getObjetivoCiclo().getId();
+            sesion.getEvaluacionesPaso().stream()
+                    .filter(p -> p.getPasoObjetivo().getObjetivoCiclo().getId().equals(objetivoId))
+                    .sorted(java.util.Comparator.comparingInt((EvaluacionPaso p) -> p.getPasoObjetivo().getOrden()))
+                    .forEach(p -> {
+                        Integer tasaPaso = progresoService.tasaExito(p.getAciertos(), p.getIntentos());
+                        evaluaciones.append("      – Paso: ").append(p.getTexto())
+                                .append(": ").append(p.getAciertos()).append(" de ").append(p.getIntentos())
+                                .append(" (").append(tasaPaso == null ? "—" : tasaPaso + " %").append(")\n");
+                    });
         }
         if (!evaluaciones.isEmpty()) {
             bloque.add(new Phrase("Evaluación de objetivos:\n" + evaluaciones, TEXTO));

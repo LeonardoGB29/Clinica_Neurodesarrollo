@@ -1,19 +1,25 @@
 package pe.sanjuandedios.clinica.domain;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.SQLRestriction;
 
 /**
  * Objetivo activado en un ciclo (máx. 3 activos por ciclo).
@@ -64,6 +70,26 @@ public class ObjetivoCiclo {
     @CreationTimestamp
     @Column(name = "creado_en", nullable = false, updatable = false)
     private Instant creadoEn;
+
+    /** Subobjetivos (pasos) vigentes del objetivo, en orden. */
+    @Builder.Default
+    @OneToMany(mappedBy = "objetivoCiclo", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
+    @SQLRestriction("activo")
+    @OrderBy("orden ASC")
+    private List<PasoObjetivo> pasos = new ArrayList<>();
+
+    /** Agrega un paso al final (usado al activar el objetivo con los pasos del banco). */
+    public PasoObjetivo agregarPaso(String id, String texto) {
+        PasoObjetivo paso = PasoObjetivo.builder()
+                .id(id)
+                .objetivoCiclo(this)
+                .texto(texto)
+                .orden(pasos.size() + 1)
+                .activo(true)
+                .build();
+        pasos.add(paso);
+        return paso;
+    }
 
     /** Retira el objetivo del ciclo conservando el historial de evaluaciones. */
     public void retirar() {

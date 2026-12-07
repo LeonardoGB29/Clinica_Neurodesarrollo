@@ -51,9 +51,15 @@ export const descargarReportePdf = (cicloId) => requestBlob(`/ciclos/${enc(ciclo
 /** GET /banco-objetivos?especialidad=TO → objectiveBank[TO] */
 export const getBancoObjetivos = (especialidad) => request("/banco-objetivos", { query: { especialidad } });
 
-/** POST /banco-objetivos {text, specialtyId?} → 201 creado · 200 si ya existía con el mismo texto */
-export const crearObjetivoBanco = (text, specialtyId) =>
-  request("/banco-objetivos", { method: "POST", body: specialtyId ? { text, specialtyId } : { text } });
+/**
+ * POST /banco-objetivos {text, specialtyId?, steps?} → 201 creado · 200 si ya existía con el mismo texto.
+ * steps: subobjetivos (pasos) sugeridos; se copian al activar el objetivo en un ciclo.
+ */
+export const crearObjetivoBanco = (text, specialtyId, steps = []) =>
+  request("/banco-objetivos", {
+    method: "POST",
+    body: { text, steps, ...(specialtyId ? { specialtyId } : {}) },
+  });
 
 /** POST /ciclos/{id}/objetivos {bankId, baseline?, target?} → objetivo activo · 409 si ya hay 3 */
 export const activarObjetivo = (cicloId, bankId, extra = {}) =>
@@ -66,6 +72,21 @@ export const ajustarObjetivo = (cicloId, objetivoId, { baseline, target }) =>
 /** DELETE /ciclos/{id}/objetivos/{objetivoId} → 204 */
 export const retirarObjetivo = (cicloId, objetivoId) =>
   request(`/ciclos/${enc(cicloId)}/objetivos/${enc(objetivoId)}`, { method: "DELETE" });
+
+// ----------------------------------------------------------------- subobjetivos (pasos)
+const pasosUrl = (cicloId, objetivoId) => `/ciclos/${enc(cicloId)}/objetivos/${enc(objetivoId)}/pasos`;
+
+/** POST /ciclos/{id}/objetivos/{objetivoId}/pasos {text} → 201 { id, text, order } */
+export const agregarPaso = (cicloId, objetivoId, text) =>
+  request(pasosUrl(cicloId, objetivoId), { method: "POST", body: { text } });
+
+/** PATCH /ciclos/{id}/objetivos/{objetivoId}/pasos/{pasoId} {text} → { id, text, order } */
+export const editarPaso = (cicloId, objetivoId, pasoId, text) =>
+  request(`${pasosUrl(cicloId, objetivoId)}/${enc(pasoId)}`, { method: "PATCH", body: { text } });
+
+/** DELETE /ciclos/{id}/objetivos/{objetivoId}/pasos/{pasoId} → 204 */
+export const retirarPaso = (cicloId, objetivoId, pasoId) =>
+  request(`${pasosUrl(cicloId, objetivoId)}/${enc(pasoId)}`, { method: "DELETE" });
 
 // ----------------------------------------------------------------- vista 360° y notas
 /** GET /pacientes/{id}/vista-360 → otherSpecialtiesProgress */

@@ -21,9 +21,11 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import pe.sanjuandedios.clinica.dto.CicloDTO;
 import pe.sanjuandedios.clinica.dto.ObjetivoActivoDTO;
+import pe.sanjuandedios.clinica.dto.PasoDTO;
 import pe.sanjuandedios.clinica.dto.ProgresoCicloDTO;
 import pe.sanjuandedios.clinica.dto.Requests.ActivarObjetivoRequest;
 import pe.sanjuandedios.clinica.dto.Requests.AjustarObjetivoRequest;
+import pe.sanjuandedios.clinica.dto.Requests.PasoRequest;
 import pe.sanjuandedios.clinica.dto.Requests.RegistrarSesionRequest;
 import pe.sanjuandedios.clinica.dto.SesionDTO;
 import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
@@ -72,6 +74,38 @@ public class CicloController {
                                 @PathVariable String objetivoId,
                                 @AuthenticationPrincipal UsuarioAutenticado usuario) {
         cicloService.retirarObjetivo(id, objetivoId, usuario);
+    }
+
+    // ------------------------------------------------------------------ subobjetivos (pasos)
+
+    @PostMapping("/{id}/objetivos/{objetivoId}/pasos")
+    @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Agrega un subobjetivo (paso) al objetivo", description = "409 si ya tiene 10 pasos o uno con el mismo texto.")
+    public PasoDTO agregarPaso(@PathVariable String id,
+                               @PathVariable String objetivoId,
+                               @Valid @RequestBody PasoRequest request,
+                               @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return cicloService.agregarPaso(id, objetivoId, request, usuario);
+    }
+
+    @PatchMapping("/{id}/objetivos/{objetivoId}/pasos/{pasoId}")
+    @Operation(summary = "Edita el texto de un paso", description = "Las sesiones ya guardadas conservan el texto anterior.")
+    public PasoDTO editarPaso(@PathVariable String id,
+                              @PathVariable String objetivoId,
+                              @PathVariable String pasoId,
+                              @Valid @RequestBody PasoRequest request,
+                              @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return cicloService.editarPaso(id, objetivoId, pasoId, request, usuario);
+    }
+
+    @DeleteMapping("/{id}/objetivos/{objetivoId}/pasos/{pasoId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Retira un paso del objetivo", description = "Sus evaluaciones en sesiones previas se conservan.")
+    public void retirarPaso(@PathVariable String id,
+                            @PathVariable String objetivoId,
+                            @PathVariable String pasoId,
+                            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        cicloService.retirarPaso(id, objetivoId, pasoId, usuario);
     }
 
     // ------------------------------------------------------------------ sesiones

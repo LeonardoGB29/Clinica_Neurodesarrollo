@@ -105,10 +105,13 @@ Todas las rutas, salvo `POST /auth/login`, Swagger y `/actuator/health`, requier
 | GET | `/pacientes/{id}` | Datos básicos del paciente | `patient` |
 | GET | `/pacientes/{id}/ciclos?especialidad=TO` | Ciclo activo de la especialidad | `cycle` + `objectives` (= `activeObjectives`) |
 | GET | `/banco-objetivos?especialidad=TO` | Banco de objetivos | `objectiveBank[TO]` |
-| POST | `/banco-objetivos` | Crear objetivo en el banco `{text, specialtyId?}` | 201 (o 200 si ya existía) |
+| POST | `/banco-objetivos` | Crear objetivo en el banco `{text, specialtyId?, steps?}` | 201 (o 200 si ya existía) |
 | POST | `/ciclos/{id}/objetivos` | Activar objetivo `{bankId, baseline?, target?}` | 201 · **409 si ya hay 3** |
 | PATCH | `/ciclos/{id}/objetivos/{objetivoId}` | Ajustar `{baseline?, target?}` | objetivo actualizado |
 | DELETE | `/ciclos/{id}/objetivos/{objetivoId}` | Retirar objetivo del ciclo | 204 |
+| POST | `/ciclos/{id}/objetivos/{objetivoId}/pasos` | Agregar subobjetivo (paso) `{text}` | 201 · 409 si ya hay 10 |
+| PATCH | `/ciclos/{id}/objetivos/{objetivoId}/pasos/{pasoId}` | Editar el texto de un paso `{text}` | paso actualizado |
+| DELETE | `/ciclos/{id}/objetivos/{objetivoId}/pasos/{pasoId}` | Retirar un paso (se conserva en el historial) | 204 |
 | GET | `/ciclos/{id}/sesiones` | Historial de sesiones (solo lectura) | `sessionHistory` |
 | POST | `/ciclos/{id}/sesiones` | Guardar la sesión en curso | 201 · la sesión queda **inmutable** |
 | GET | `/ciclos/{id}/progreso` | % acumulado, última sesión, variación y GAS por objetivo | ver abajo |
@@ -139,7 +142,17 @@ Endpoints adicionales (no estaban en el contrato inicial, pero el prototipo o el
 ```
 
 `number` es opcional (debe coincidir con la sesión en curso), `date` por defecto es hoy y las claves de
-`evaluations` deben ser objetivos activos del ciclo. Al guardar la sesión 12 el ciclo se cierra solo.
+`evaluations` deben ser objetivos activos del ciclo.
+`stepEvaluations` es opcional: `{ "paso-101": { "hits": 8, "total": 10 } }`, con claves de pasos vigentes
+de los objetivos activos. En `GET /ciclos/{id}/sesiones` vuelve como `stepEvaluations[pasoId] =
+{ objectiveId, text, hits, total }`, con el texto que tenía el paso al guardar la sesión.
+
+### Subobjetivos (pasos)
+
+Cada objetivo se divide en pasos medibles (ej. "Escribir su nombre" → permanecer sentado, agarrar el lápiz,
+escribir). Los pasos que se indican al crear el objetivo se guardan en el banco de la especialidad
+(`banco_objetivo.pasos`), visibles para todos sus profesionales, y se copian al activarlo en un ciclo. En el ciclo
+el texto del objetivo principal no se edita; los pasos sí (máx. 10). Migración: `V5__subobjetivos.sql`. Al guardar la sesión 12 el ciclo se cierra solo.
 
 ### Respuesta de `GET /ciclos/{id}/progreso`
 

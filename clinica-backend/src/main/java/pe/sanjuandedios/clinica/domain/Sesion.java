@@ -72,6 +72,23 @@ public class Sesion {
     @OneToMany(mappedBy = "sesion", cascade = CascadeType.ALL)
     private List<EvaluacionObjetivo> evaluaciones = new ArrayList<>();
 
+    @Builder.Default
+    @OneToMany(mappedBy = "sesion", cascade = CascadeType.ALL)
+    private List<EvaluacionPaso> evaluacionesPaso = new ArrayList<>();
+
+    /** Agrega la evaluación de un subobjetivo (paso), guardando su texto en ese momento. */
+    public EvaluacionPaso agregarEvaluacionPaso(PasoObjetivo paso, int aciertos, int intentos) {
+        EvaluacionPaso evaluacion = EvaluacionPaso.builder()
+                .sesion(this)
+                .pasoObjetivo(paso)
+                .texto(paso.getTexto())
+                .aciertos(aciertos)
+                .intentos(intentos)
+                .build();
+        evaluacionesPaso.add(evaluacion);
+        return evaluacion;
+    }
+
     /** Agrega la evaluación de un objetivo (aciertos sobre intentos) a la sesión en construcción. */
     public EvaluacionObjetivo agregarEvaluacion(ObjetivoCiclo objetivo, int aciertos, int intentos) {
         EvaluacionObjetivo evaluacion = EvaluacionObjetivo.builder()

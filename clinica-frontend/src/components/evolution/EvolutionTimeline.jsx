@@ -112,6 +112,7 @@ export default function EvolutionTimeline({
             totalSessions={cycle.totalSessions}
             onChange={actions.updateDraft}
             onEvalChange={actions.updateEvaluation}
+            onStepEvalChange={actions.updateStepEvaluation}
             onSave={onSave}
             onReset={actions.resetDraft}
           />

@@ -1,5 +1,6 @@
 package pe.sanjuandedios.clinica.service;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -59,9 +60,13 @@ public class BancoObjetivoService {
 
         String texto = request.text().trim().replaceAll("\\s+", " ");
         Optional<BancoObjetivo> existente = bancoObjetivoRepository.findByEspecialidadIdAndTextoIgnoreCase(esp, texto);
+        List<String> pasos = limpiarPasos(request.steps());
         if (existente.isPresent()) {
             BancoObjetivo b = existente.get();
             b.setActivo(true);
+            if (b.getPasos().isEmpty() && !pasos.isEmpty()) {
+                b.setPasos(new ArrayList<>(pasos));
+            }
             return new Resultado(objetivoMapper.toDto(b), false);
         }
 
@@ -72,10 +77,26 @@ public class BancoObjetivoService {
                 .id("%s-%03d".formatted(esp.toLowerCase(), bancoObjetivoRepository.siguienteSecuencia()))
                 .especialidad(especialidad)
                 .texto(texto)
+                .pasos(new ArrayList<>(pasos))
                 .creadoPor(autor)
                 .activo(true)
                 .build();
         return new Resultado(objetivoMapper.toDto(bancoObjetivoRepository.save(nuevo)), true);
+    }
+
+    /** Pasos sin espacios sobrantes, sin vacíos ni repetidos (sin distinguir mayúsculas). */
+    static List<String> limpiarPasos(List<String> pasos) {
+        if (pasos == null) {
+            return List.of();
+        }
+        List<String> limpios = new ArrayList<>();
+        for (String paso : pasos) {
+            String limpio = paso == null ? "" : paso.trim().replaceAll("\\s+", " ");
+            if (!limpio.isEmpty() && limpios.stream().noneMatch(p -> p.equalsIgnoreCase(limpio))) {
+                limpios.add(limpio);
+            }
+        }
+        return limpios;
     }
 
     static String normalizarEspecialidad(String especialidadId) {
