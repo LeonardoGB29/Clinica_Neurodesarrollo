@@ -20,7 +20,7 @@ import org.hibernate.annotations.CreationTimestamp;
  * lineaBase: % de éxito en la evaluación inicial; meta: % esperado al cierre (nivel 0 de la escala GAS).
  */
 @Entity
-@Table(name = "objetivo_ciclo")
+@Table(name = "tea_objetivo_ciclo")
 @Getter
 @Setter
 @NoArgsConstructor

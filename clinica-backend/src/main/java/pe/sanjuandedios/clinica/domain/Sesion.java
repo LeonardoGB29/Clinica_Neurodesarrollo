@@ -28,7 +28,7 @@ import org.hibernate.annotations.Immutable;
  * mediante un trigger (ver V1__esquema_inicial.sql).
  */
 @Entity
-@Table(name = "sesion")
+@Table(name = "tea_sesion")
 @Immutable
 @Getter
 @NoArgsConstructor

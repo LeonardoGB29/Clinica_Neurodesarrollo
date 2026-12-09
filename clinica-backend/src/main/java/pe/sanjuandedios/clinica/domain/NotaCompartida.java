@@ -18,7 +18,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 /** Nota interdisciplinaria compartida con el resto del equipo sobre un paciente. */
 @Entity
-@Table(name = "nota_compartida")
+@Table(name = "tea_nota_compartida")
 @Getter
 @Setter
 @NoArgsConstructor

@@ -20,6 +20,6 @@ public interface ObjetivoCicloRepository extends JpaRepository<ObjetivoCiclo, St
     boolean existsByCicloIdAndBancoObjetivoIdAndActivoTrue(String cicloId, String bancoObjetivoId);
 
     /** Correlativo para generar ids legibles de objetivos del ciclo (ej. "obj-101"). */
-    @Query(value = "SELECT nextval('objetivo_ciclo_seq')", nativeQuery = true)
+    @Query(value = "SELECT nextval('tea_objetivo_ciclo_seq')", nativeQuery = true)
     long siguienteSecuencia();
 }

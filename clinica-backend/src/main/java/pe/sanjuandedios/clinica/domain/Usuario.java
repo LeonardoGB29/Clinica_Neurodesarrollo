@@ -16,7 +16,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 /** Credenciales y rol de acceso. Un profesional tiene a lo sumo un usuario. */
 @Entity
-@Table(name = "usuario")
+@Table(name = "tea_usuario")
 @Getter
 @Setter
 @NoArgsConstructor

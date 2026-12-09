@@ -16,6 +16,6 @@ public interface BancoObjetivoRepository extends JpaRepository<BancoObjetivo, St
     Optional<BancoObjetivo> findByEspecialidadIdAndTextoIgnoreCase(String especialidadId, String texto);
 
     /** Correlativo para generar ids legibles del banco (ej. "to-101"). */
-    @Query(value = "SELECT nextval('banco_objetivo_seq')", nativeQuery = true)
+    @Query(value = "SELECT nextval('tea_banco_objetivo_seq')", nativeQuery = true)
     long siguienteSecuencia();
 }

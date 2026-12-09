@@ -16,7 +16,7 @@ import lombok.Setter;
 
 /** Profesional de salud del centro (terapeuta o psicólogo) con su colegiatura. */
 @Entity
-@Table(name = "profesional")
+@Table(name = "tea_profesional")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -43,7 +43,7 @@ public class Profesional {
     @Column(nullable = false, length = 20)
     private String colegio;
 
-    @Column(name = "nro_colegiatura", nullable = false, length = 20)
+    @Column(name = "nro_colegiatura", length = 20)   // la clínica no lo informa
     private String nroColegiatura;
 
     @Column(length = 120)
@@ -55,6 +55,6 @@ public class Profesional {
 
     /** Licencia legible para la vista 360°, ej. "CTMP 21877". */
     public String getLicencia() {
-        return colegio + " " + nroColegiatura;
+        return nroColegiatura == null ? colegio : colegio + " " + nroColegiatura;
     }
 }
