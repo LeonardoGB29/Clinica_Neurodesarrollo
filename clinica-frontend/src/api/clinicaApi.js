@@ -4,8 +4,33 @@
  * junto a cada función y en el OpenAPI de la API (/swagger-ui.html).
  */
 import { request, requestBlob } from "./client";
+import { getToken } from "./session";
 
 const enc = encodeURIComponent;
+
+// ----------------------------------------------------------------- caché por sesión
+/**
+ * Respuestas que casi no cambian mientras dura la sesión (profesional, especialidades, banco de objetivos) se piden una
+ * sola vez en lugar de repetirse cada vez que se abre una ficha. La entrada se descarta al cambiar el token (cerrar
+ * sesión o iniciar otra), si la petición falla y, si se indica, pasado `ttlMs`.
+ */
+const memo = new Map();
+
+function memoPorSesion(clave, cargar, ttlMs = Infinity) {
+  const token = getToken();
+  const guardada = memo.get(clave);
+  if (guardada && guardada.token === token && guardada.venceEn > Date.now()) return guardada.promesa;
+  const promesa = cargar().catch((err) => {
+    if (memo.get(clave)?.promesa === promesa) memo.delete(clave);
+    throw err;
+  });
+  memo.set(clave, { token, promesa, venceEn: Date.now() + ttlMs });
+  return promesa;
+}
+
+function olvidar(prefijo) {
+  [...memo.keys()].filter((k) => k.startsWith(prefijo)).forEach((k) => memo.delete(k));
+}
 
 // ----------------------------------------------------------------- autenticación
 /** POST /auth/login → { token, tipo, expiraEnSegundos, usuario: { id, nombreUsuario, rol, profesionalId, specialtyId } } */
@@ -14,10 +39,10 @@ export const login = (usuario, clave) =>
 
 // ----------------------------------------------------------------- catálogos y cabecera
 /** GET /profesionales/me → currentProfessional */
-export const getProfesionalActual = () => request("/profesionales/me");
+export const getProfesionalActual = () => memoPorSesion("profesional", () => request("/profesionales/me"));
 
 /** GET /especialidades → lista con la forma de SPECIALTIES[id] */
-export const getEspecialidades = () => request("/especialidades");
+export const getEspecialidades = () => memoPorSesion("especialidades", () => request("/especialidades"));
 
 /** GET /pacientes/{id} → patient */
 export const getPaciente = (pacienteId) => request(`/pacientes/${enc(pacienteId)}`);
@@ -49,11 +74,14 @@ export const descargarReportePdf = (cicloId) => requestBlob(`/ciclos/${enc(ciclo
 
 // ----------------------------------------------------------------- objetivos
 /** GET /banco-objetivos?especialidad=TO → objectiveBank[TO] */
-export const getBancoObjetivos = (especialidad) => request("/banco-objetivos", { query: { especialidad } });
+export const getBancoObjetivos = (especialidad) =>
+  memoPorSesion(`banco:${especialidad ?? ""}`, () => request("/banco-objetivos", { query: { especialidad } }), 5 * 60 * 1000);
 
 /** POST /banco-objetivos {text, specialtyId?} → 201 creado · 200 si ya existía con el mismo texto */
 export const crearObjetivoBanco = (text, specialtyId) =>
-  request("/banco-objetivos", { method: "POST", body: specialtyId ? { text, specialtyId } : { text } });
+  request("/banco-objetivos", { method: "POST", body: specialtyId ? { text, specialtyId } : { text } }).finally(() =>
+    olvidar("banco:")   // el banco cambió: la próxima ficha lo vuelve a pedir
+  );
 
 /** POST /ciclos/{id}/objetivos {bankId, baseline?, target?} → objetivo activo · 409 si ya hay 3 */
 export const activarObjetivo = (cicloId, bankId, extra = {}) =>

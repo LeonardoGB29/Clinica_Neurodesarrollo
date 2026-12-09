@@ -2,7 +2,7 @@ import { CircleAlert, IdCard, Stethoscope } from "lucide-react";
 import Avatar from "../ui/Avatar";
 import Badge from "../ui/Badge";
 import NewCycleForm, { DEFAULT_TOTAL_SESSIONS } from "./NewCycleForm";
-import { ageFromBirthDate, formatDate } from "../../utils/dates";
+import { patientSummary } from "../../utils/patient";
 
 /**
  * Tarjeta que reemplaza a la ficha cuando GET /pacientes/{id}/ciclos responde 404: el paciente
@@ -10,8 +10,6 @@ import { ageFromBirthDate, formatDate } from "../../utils/dates";
  * en la sesión 12). Permite abrir uno nuevo con POST /pacientes/{id}/ciclos.
  */
 export default function NoCycleCard({ patient, professional, specialty, onOpen, busy }) {
-  const age = ageFromBirthDate(patient.birthDate);
-
   return (
     <section className="card overflow-hidden" aria-labelledby="sin-ciclo-titulo">
       <div className="h-1.5 bg-linear-to-r from-primary-500 via-primary-300 to-accent-500" />
@@ -23,10 +21,7 @@ export default function NoCycleCard({ patient, professional, specialty, onOpen, 
             <Avatar initials={patient.initials} size="xl" tone="soft" />
             <div className="min-w-0">
               <h1 className="text-xl font-bold leading-tight text-navy">{patient.fullName}</h1>
-              <p className="mt-1 text-sm text-slate-500">
-                {patient.historyNumber} · {age} años · {patient.sex === "M" ? "Masculino" : "Femenino"} · Nac.{" "}
-                {formatDate(patient.birthDate)}
-              </p>
+              <p className="mt-1 text-sm text-slate-500">{patientSummary(patient)}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {patient.diagnoses.map((d) => (
                   <Badge key={d} tone="navy">
