@@ -14,7 +14,7 @@ datos que `clinica-frontend/src/data/mockData.js`, de modo que el front se conec
 | Spring Boot | 3.5.16 | Web MVC, Data JPA (Hibernate 6.6), Validation, Security, Actuator. |
 | Spring Security + jjwt | 6.5 / 0.13 | Autenticación sin estado con JWT firmado con HMAC (HS256/HS512 según la longitud de la clave) y autorización por rol. |
 | PostgreSQL | 16 | Base de datos (contenedor `postgres:16-alpine`). |
-| Flyway | 11 | `V1__esquema_inicial.sql` (esquema) y `V2__datos_semilla.sql` (datos de mockData.js). |
+| Flyway | 11 | `V1`–`V4` (esquema, semilla, agenda), `V5__prefijo_tea_tablas.sql` (prefijo `tea_` en todas las tablas propias), `V6__datos_clinica_opcionales.sql` (fecha de nacimiento, sexo y colegiatura opcionales). |
 | MapStruct + Lombok | 1.6.3 / 1.18.48 | Mapeo entidad → DTO y reducción de código repetitivo. |
 | springdoc-openapi | 2.8.17 | Swagger UI en `/swagger-ui.html`. |
 | OpenPDF | 3.0.5 | Reporte PDF de la ficha de evolución. |
@@ -36,7 +36,7 @@ datos que `clinica-frontend/src/data/mockData.js`, de modo que el front se conec
    docker compose up -d db
    ```
 
-   Para usar otro puerto: `CLINICA_DB_PORT=5444 docker compose up -d db` y `DB_URL=jdbc:postgresql://localhost:5444/clinica`.
+   Para usar otro puerto: `LOCAL_DB_PORT=5444 docker compose up -d db` y `DB_URL=jdbc:postgresql://localhost:5444/clinica`.
 
 2. **Arrancar la API** en `http://localhost:8080` (Flyway crea el esquema y carga la semilla al iniciar):
 
@@ -71,7 +71,7 @@ datos que `clinica-frontend/src/data/mockData.js`, de modo que el front se conec
 | `coordinador` | COORDINADOR | — | Edita cualquier especialidad |
 | `sistemas` | SISTEMAS | — | Solo lectura |
 
-Las credenciales son de desarrollo; en producción se gestionan desde la tabla `usuario` (BCrypt).
+Las credenciales son de desarrollo; en producción se gestionan desde la tabla `tea_usuario` (BCrypt).
 
 ### Todo en contenedores (opcional)
 
@@ -122,7 +122,7 @@ Endpoints adicionales (no estaban en el contrato inicial, pero el prototipo o el
 | GET | `/especialidades` | Catálogo `SPECIALTIES` (`id, name, short, college, color`). |
 | GET | `/ciclos/{id}` · `/ciclos/{id}/sesiones/{numero}` | Consultas puntuales. |
 | POST | `/pacientes/{id}/ciclos` | Abrir un nuevo ciclo (409 si ya hay uno abierto en esa especialidad). |
-| POST | `/ciclos/{id}/cierre` | Cerrar el ciclo y persistir el resultado GAS (`resultado_gas`). |
+| POST | `/ciclos/{id}/cierre` | Cerrar el ciclo y persistir el resultado GAS (`tea_resultado_gas`). |
 | GET / POST | `/pacientes/{id}/notas` | Notas interdisciplinarias (`sharedNotes`). |
 
 ### Cuerpo de `POST /ciclos/{id}/sesiones`
@@ -179,14 +179,15 @@ Viven en `domain/progreso/ProgresoService` (porte de `progress.js`) y en `servic
 - **Ciclo de 12 sesiones**: `sesion_actual` = sesiones registradas + 1; la sesión 12 cierra el ciclo.
   Un solo ciclo abierto por paciente y especialidad (índice único parcial).
 - **Sesiones inmutables**: no existen PUT/PATCH/DELETE (405); la entidad es `@Immutable` y un trigger de
-  PostgreSQL rechaza `UPDATE`/`DELETE` sobre `sesion` y `evaluacion_objetivo`.
+  PostgreSQL rechaza `UPDATE`/`DELETE` sobre `tea_sesion` y `tea_evaluacion_objetivo`.
 - **Permisos**: terapeutas y psicólogos leen todo y modifican solo su especialidad; coordinación modifica
   todo; sistemas solo lee.
 
 ## Modelo de datos
 
-`especialidad`, `usuario`, `profesional`, `paciente` (diagnósticos en `text[]`), `ciclo`, `banco_objetivo`,
-`objetivo_ciclo`, `sesion`, `evaluacion_objetivo`, `resultado_gas`, `nota_compartida`.
+Todas las tablas propias del módulo llevan el prefijo `tea_` (las de la clínica, `sch_clinica.tbl_*`, solo se leen):
+`tea_especialidad`, `tea_usuario`, `tea_profesional`, `tea_paciente` (diagnósticos en `text[]`), `tea_cita`, `tea_ciclo`, `tea_banco_objetivo`,
+`tea_objetivo_ciclo`, `tea_sesion`, `tea_evaluacion_objetivo`, `tea_resultado_gas`, `tea_nota_compartida`.
 Los identificadores de negocio son legibles y coinciden con los del prototipo (`pac-0231`,
 `cic-2026-TO-0231-03`, `obj-1`, `to-001`); los nuevos se generan con secuencias (`obj-101`, `to-101`, `note-101`).
 
@@ -195,12 +196,88 @@ Los identificadores de negocio son legibles y coinciden con los del prototipo (`
 | Variable | Por defecto | Descripción |
 | --- | --- | --- |
 | `DB_URL` | `jdbc:postgresql://localhost:5433/clinica` | URL JDBC (5433 = puerto publicado por `docker-compose.yml`). |
-| `CLINICA_DB_PORT` | `5433` | Puerto del host que publica el contenedor `db` (variable de Docker Compose). |
+| `LOCAL_DB_PORT` | `5433` | Puerto del host que publica el contenedor `db` (variable de Docker Compose). |
 | `DB_USER` / `DB_PASSWORD` | `clinica` / `clinica` | Credenciales de PostgreSQL. |
 | `SERVER_PORT` | `8080` | Puerto HTTP. |
 | `APP_JWT_SECRET` | (secreto de desarrollo) | Clave HMAC de al menos 32 bytes. **Cambiar en producción.** |
 | `APP_JWT_EXPIRATION_MINUTES` | `480` | Vigencia del token. |
 | `APP_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Orígenes permitidos (front en Vite). |
+| `APP_CLINICA_ENABLED` | `true` | `true`: login y agenda salen de la BD de la clínica (solo lectura). `false`: modo local con las tablas `tea_*` y los usuarios semilla. |
+| `CLINICA_DB_HOST` / `CLINICA_DB_PORT` / `CLINICA_DB_NAME` | — / `5433` / — | Servidor, puerto y base de la clínica (`sch_clinica`). |
+| `CLINICA_DB_USER` / `CLINICA_DB_PASSWORD` | — | Credenciales de la BD de la clínica. Van solo en `.env` (ignorado por git y por Docker). |
+| `APP_CLINICA_EXIGIR_ACTIVO` | `false` | `true`: además exige `usuario_estado = 1` y `profatencion_espmedica_habilitado = 1`. |
+
+## Modo clínica (login y agenda desde la BD real)
+
+Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 9.1 de la clínica, **solo lectura**:
+
+- **Login**: consulta de usuario sobre `tbl_usuario ⨝ tbl_persona ⨝ tbl_profatencion_espmedica ⨝ tbl_espprofatencion`,
+  limitada a las especialidades 96 (PS), 116 (TF), 119 (TL) y 122 (TO). La clave está guardada como MD5 hexadecimal:
+  se verifica en la API con comparación de tiempo constante y el hash nunca sale en una respuesta.
+- **Agenda** (`/agenda`, `/agenda/resumen`): sesiones de `tbl_tratamiento_sesion` del profesional (con receta, orden,
+  procedimiento SEGUS y negociación). `asistencia` 0 = programada, 1 = atendida, 2 = cancelada.
+- **Solo lectura reforzada**: el pool abre cada sesión con `default_transaction_read_only=on` y `readOnlyMode=always`.
+  La cuenta de conexión puede tener privilegios de escritura en el servidor, por eso la garantía está en la aplicación; conviene usar
+  una cuenta de solo lectura (SELECT únicamente).
+- **Credenciales**: crear `clinica-backend/.env` con `CLINICA_DB_HOST/PORT/NAME/USER/PASSWORD`.
+  El archivo está en `.gitignore` y `.dockerignore`; la clave no se escribe en comandos ni en el compose.
+- **Tablas propias**: todo lo que crea el módulo (ciclos, objetivos, sesiones de evolución, GAS, notas…) usa el prefijo
+  `tea_`; el esquema de las 7 tablas del módulo está en `docs/migracion_tablas_modulo.sql`.
+- **Pacientes nuevos → tablas `tea_*`**: el flujo es *inicio sesión → veo mi agenda → lo que falta se copia*. Al consultar
+  `/agenda`, el profesional que entra y los pacientes de esa agenda que aún no están en `tea_profesional` / `tea_paciente`
+  se copian desde la clínica (mismo código: `id` = `persona_cod`). Cada copia va en su propia transacción y es de "mejor
+  esfuerzo": si falla se registra en el log (solo el tipo de error, nunca datos del paciente) y la agenda carga igual; se
+  reintenta en la siguiente consulta. Ciclos, objetivos, sesiones de evolución, GAS y notas viven solo en `tea_*`.
+  - **Se copia**: nombre completo, iniciales, N.º de historia clínica (`S/HC-<código>` si no tiene), fecha de nacimiento,
+    sexo (M/F; cualquier otro código queda vacío), nombre y teléfono del apoderado (celular, o el fijo si no hay) y la
+    cobertura (negociación de la receta del último tratamiento). Fecha de nacimiento, sexo y N.º de colegiatura pueden
+    quedar vacíos (`V6`): la API y la pantalla los omiten en lugar de fallar. El profesional se crea con los datos de su
+    login (nombre, iniciales, especialidad y colegio de la especialidad).
+  - **No se copia** (minimización de datos): DNI, dirección, correo, estado civil, ocupación y antecedentes. Tampoco
+    parentesco ni colegio (sin catálogo confirmado) ni diagnósticos (la clínica no los expone en estas tablas).
+  - **Respaldo**: un paciente que no está en ninguna agenda (p. ej. `GET /pacientes/{id}`) se lee de la clínica **sin
+    guardar nada**; se guarda recién al abrir su primer ciclo (`POST /pacientes/{id}/ciclos`), y solo si esa operación
+    prospera. Solo se pueden leer o guardar pacientes con tratamiento en las especialidades del programa (404 si no).
+    Antes de tener ficha: ciclos → 404, notas y vista 360 → lista vacía, publicar una nota → 409.
+  - La búsqueda de pacientes (`/pacientes?q=`) solo encuentra pacientes que ya están copiados.
+- **Límites**: coordinador y sistemas no existen en la BD de la clínica, así que en este modo solo inician sesión
+  terapeutas y psicólogos.
+- **Pruebas**: `ClinicaFuenteIntegrationTest` carga `src/test/resources/clinica/sch_clinica_esquema.sql` (DDL real, sin
+  datos) con `sch_clinica_datos.sql` (datos **ficticios**) en un PostgreSQL de prueba. La prueba de humo contra la BD
+  real (`ClinicaRealSmokeTest`) se activa con `CLINICA_REAL_SMOKE=1` y `CLINICA_SMOKE_CUENTA=<cuenta>`.
+- **Consultas por endpoint**: `ConsultasPorEndpointTest` cuenta las sentencias SQL de cada lectura con las estadísticas de
+  Hibernate y falla si alguna supera su tope (señal de un N+1 nuevo). Hoy van de 2 a 5 por petición; dos de ellas son la
+  carga del usuario del modo local. En modo clínica ese usuario se reutiliza `app.clinica.cache-usuario-segundos`
+  (30 s por defecto) para no consultar la BD real en cada petición.
+
+### Réplica local de la BD de la clínica (para probar sin la red de la clínica)
+
+```bash
+docker compose --profile sim up -d --build     # API en :8080 (+ BD local :5433 y réplica de la clínica :5434)
+cd ../clinica-frontend && docker compose up -d --build   # pantalla en http://localhost:5173
+```
+
+- `clinica-sim` es un PostgreSQL 16 en zona `America/Lima` que carga, solo al crear su volumen, el DDL de las pruebas, los
+  datos ficticios y sesiones **relativas a la fecha de hoy** (`docker/clinica-sim/`). Usuario `clinica_sim`, con privilegios de superusuario,
+  para que se pruebe que la solo lectura la fuerza la API.
+- `api-sim` lleva sus valores fijos y no lee el `.env`: aunque este apunte a la BD real, la réplica nunca llega a ella.
+- Cuentas (clave `clinic2026`, guardada con `md5()` como en la clínica): `dhuerta` (TO, la que tiene más citas hoy),
+  `hcornejo` (TL), `rtello` (PS), `gvaldivia` (TF) y `fespinoza` (TO). `klanda` (especialidad 100) y `sinesp` (sin especialidad) deben
+  dar 401.
+- **Ficha de evolución**: `src/test/resources/clinica/flyway-sim/R__datos_modulo_sim.sql` (migración repetible de Flyway,
+  datos ficticios) crea en `tea_profesional`, `tea_paciente`, `tea_ciclo`, `tea_objetivo_ciclo`, `tea_sesion` y
+  `tea_evaluacion_objetivo` los profesionales y pacientes de la réplica con sus mismos códigos. Se carga solo si
+  `spring.flyway.locations` incluye esa carpeta (lo hacen `api-sim` y `ClinicaFuenteIntegrationTest`); no viaja en el jar.
+  Con ello `dhuerta` abre la ficha de `910001` (ciclo TO en la sesión 4, 2 objetivos) y registra la sesión 1 del ciclo
+  vacío de `910002`; `hcornejo` puede leer pero no modificar un ciclo de TO (403).
+  `fespinoza` (TO) **no** está sembrado a propósito: al ver su agenda de hoy (pacientes `910006` y `910007`) la API copia a
+  `tea_profesional` y `tea_paciente` lo que falta, que es la forma de comprobar el flujo de pacientes nuevos. `910006`
+  llega sin fecha de nacimiento ni sexo reconocible. `910008` y `910009` no están en ninguna agenda (respaldo de la ficha).
+- Las sesiones de "hoy" se fijan al crear el volumen. Otro día, recargar solo la réplica (**no** usar `down -v`, que
+  también borra la BD local del módulo): `docker compose --profile sim rm -sf clinica-sim api-sim && docker volume rm clinica-backend_clinica-sim-pgdata`.
+- Los DDL de las pruebas cambian `HH:MI:SS` por `HH24:MI:SS` en los defaults `*_fcreacion`: el 9.1 de la clínica tolera el
+  reloj de 12 horas, PostgreSQL 16 no (falla pasado el mediodía). Los scripts `02`/`05` fijan y restauran
+  `inet_client_addr()` porque los scripts de inicio se ejecutan por socket Unix.
 
 ## Estructura
 
@@ -214,7 +291,7 @@ src/main/java/pe/sanjuandedios/clinica
 ├── mapper/          MapStruct (entidad → DTO)
 ├── service/         CicloService, BancoObjetivoService, Vista360Service, NotaService, ReportePdfService…
 └── web/             Controladores REST · web/error: ApiExceptionHandler y excepciones
-src/main/resources/db/migration/   V1__esquema_inicial.sql · V2__datos_semilla.sql
+src/main/resources/db/migration/   V1__esquema_inicial · V2__datos_semilla · V3__agenda_citas · V4__frecuencia_sin_duracion · V5__prefijo_tea_tablas · V6__datos_clinica_opcionales
 src/test/java/...                  ProgresoServiceTest · CicloServiceTest · ClinicaApiIntegrationTest
 ```
 
