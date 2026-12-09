@@ -21,9 +21,17 @@ public class UsuarioAutenticado implements UserDetails {
     private final String profesionalId;
     /** Especialidad del profesional vinculado; {@code null} si no hay profesional. */
     private final String especialidadId;
+    /** Nombre completo tal como lo guarda la clínica; solo viene informado con la fuente de la clínica. */
+    private final String nombreCompleto;
+    private final String iniciales;
 
     public UsuarioAutenticado(String id, String nombreUsuario, String claveHash, Rol rol, boolean activo,
                               String profesionalId, String especialidadId) {
+        this(id, nombreUsuario, claveHash, rol, activo, profesionalId, especialidadId, null, null);
+    }
+
+    public UsuarioAutenticado(String id, String nombreUsuario, String claveHash, Rol rol, boolean activo,
+                              String profesionalId, String especialidadId, String nombreCompleto, String iniciales) {
         this.id = id;
         this.nombreUsuario = nombreUsuario;
         this.claveHash = claveHash;
@@ -31,6 +39,8 @@ public class UsuarioAutenticado implements UserDetails {
         this.activo = activo;
         this.profesionalId = profesionalId;
         this.especialidadId = especialidadId;
+        this.nombreCompleto = nombreCompleto;
+        this.iniciales = iniciales;
     }
 
     @Override

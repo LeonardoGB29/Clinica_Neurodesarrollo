@@ -66,6 +66,7 @@ public class CicloService {
 
     private final CicloRepository cicloRepository;
     private final PacienteRepository pacienteRepository;
+    private final OrigenFicha origenFicha;
     private final EspecialidadRepository especialidadRepository;
     private final ProfesionalRepository profesionalRepository;
     private final BancoObjetivoRepository bancoObjetivoRepository;
@@ -84,6 +85,11 @@ public class CicloService {
     @Transactional(readOnly = true)
     public CicloDTO obtenerActivo(String pacienteId, String especialidadId) {
         if (!pacienteRepository.existsById(pacienteId)) {
+            // Un paciente de la clínica sin ficha no tiene ciclos: el frontend recibe el mismo 404 que "sin ciclo abierto".
+            if (origenFicha.pacienteSinFicha(pacienteId).isPresent()) {
+                throw new RecursoNoEncontradoException("El paciente %s no tiene un ciclo abierto de la especialidad %s."
+                        .formatted(pacienteId, BancoObjetivoService.normalizarEspecialidad(especialidadId)));
+            }
             throw new RecursoNoEncontradoException("Paciente", pacienteId);
         }
         String esp = BancoObjetivoService.normalizarEspecialidad(especialidadId);
@@ -124,8 +130,10 @@ public class CicloService {
     /** Abre un nuevo ciclo de 12 sesiones. Solo puede haber un ciclo abierto por paciente y especialidad. */
     @Transactional
     public CicloDTO crear(String pacienteId, CrearCicloRequest request, UsuarioAutenticado usuario) {
+        // Crear la ficha: si el paciente es de la clínica y aún no está en tea_paciente, se guarda ahora. Va en esta misma
+        // transacción: si más abajo falla (sin permiso, ciclo ya abierto…) no queda ninguna fila.
         Paciente paciente = pacienteRepository.findById(pacienteId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Paciente", pacienteId));
+                .orElseGet(() -> origenFicha.crearFichaDePaciente(pacienteId));
         String esp = BancoObjetivoService.normalizarEspecialidad(request.specialtyId());
         Especialidad especialidad = especialidadRepository.findById(esp)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Especialidad", esp));
@@ -319,8 +327,9 @@ public class CicloService {
     /** Profesional que firma la operación: el del usuario; si no tiene (coordinación), el indicado o el responsable del ciclo. */
     private Profesional resolverProfesional(String profesionalId, UsuarioAutenticado usuario, Ciclo ciclo) {
         if (usuario.tieneProfesional()) {
+            // En modo clínica el profesional se guarda en tea_profesional la primera vez que firma un registro.
             return profesionalRepository.findById(usuario.getProfesionalId())
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Profesional", usuario.getProfesionalId()));
+                    .orElseGet(() -> origenFicha.crearProfesional(usuario));
         }
         if (profesionalId != null && !profesionalId.isBlank()) {
             return profesionalRepository.findById(profesionalId)
@@ -357,7 +366,9 @@ public class CicloService {
         Map<String, ResultadoGas> finales = resultadoGasRepository.findByObjetivoCicloCicloId(ciclo.getId()).stream()
                 .collect(Collectors.toMap(r -> r.getObjetivoCiclo().getId(), Function.identity()));
 
-        List<ProgresoObjetivoDTO> objetivos = objetivoCicloRepository.findByCicloIdAndActivoTrueOrderByOrdenAsc(ciclo.getId())
+        // Precondición: el ciclo viene de cargar() (findDetalladoById), que trae los objetivos con su entity graph; así no
+        // hace falta otra consulta. Quien llame con un ciclo sin objetivos cargados debe usar el repositorio.
+        List<ProgresoObjetivoDTO> objetivos = ciclo.getObjetivosActivos()
                 .stream()
                 .map(o -> {
                     Integer ultimo = progresoService.ultimoPuntaje(sesiones, o.getId());

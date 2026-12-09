@@ -22,11 +22,17 @@ public class PacienteService {
 
     private final PacienteRepository pacienteRepository;
     private final PacienteMapper pacienteMapper;
+    private final OrigenFicha origenFicha;
 
+    /**
+     * Paciente con ficha (tabla del módulo) o, en modo clínica, un paciente de la clínica que todavía no tiene ficha: se
+     * muestra leyéndolo de la clínica y NO se guarda; eso ocurre al crear su ficha (abrir el primer ciclo).
+     */
     @Transactional(readOnly = true)
     public PacienteDTO obtener(String id) {
         return pacienteRepository.findById(id)
                 .map(pacienteMapper::toDto)
+                .or(() -> origenFicha.pacienteSinFicha(id))
                 .orElseThrow(() -> new RecursoNoEncontradoException("Paciente", id));
     }
 

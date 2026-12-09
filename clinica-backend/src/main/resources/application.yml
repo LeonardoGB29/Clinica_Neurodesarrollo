@@ -5,8 +5,11 @@
 spring:
   application:
     name: clinica-backend
+  config:
+    # Variables locales (CLINICA_DB_*) desde clinica-backend/.env, si existe. El archivo está ignorado por git.
+    import: optional:file:.env[.properties]
   datasource:
-    # 5433 es el puerto que publica docker-compose.yml (CLINICA_DB_PORT) para no chocar con otros PostgreSQL locales.
+    # 5433 es el puerto que publica docker-compose.yml (LOCAL_DB_PORT) para no chocar con otros PostgreSQL locales.
     url: ${DB_URL:jdbc:postgresql://localhost:5433/clinica}
     username: ${DB_USER:clinica}
     password: ${DB_PASSWORD:clinica}
@@ -30,6 +33,21 @@ server:
   port: ${SERVER_PORT:8080}
 
 app:
+  clinica:
+    # true = usuarios (login) y agenda desde la BD de la clínica, SOLO LECTURA (rama test_real).
+    # false = tablas locales del módulo (modo anterior, no necesita VPN).
+    enabled: ${APP_CLINICA_ENABLED:true}
+    datasource:
+      host: ${CLINICA_DB_HOST:}
+      port: ${CLINICA_DB_PORT:5433}
+      name: ${CLINICA_DB_NAME:}
+      username: ${CLINICA_DB_USER:}
+      password: ${CLINICA_DB_PASSWORD:}
+    # Especialidades de la clínica admitidas: 96 Psicología, 116 Terapia Física, 119 T. Lenguaje, 122 T. Ocupacional.
+    especialidades: 96,116,119,122
+    # Exige usuario_estado=1 y profatencion_espmedica_habilitado=1 para iniciar sesión (significado por confirmar).
+    exigir-activo: ${APP_CLINICA_EXIGIR_ACTIVO:false}
+    cache-usuario-segundos: 30
   security:
     jwt:
       # Mínimo 32 bytes (HS256). En producción usar APP_JWT_SECRET con un valor aleatorio.

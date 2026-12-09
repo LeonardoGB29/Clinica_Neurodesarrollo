@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -15,6 +16,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -59,6 +61,27 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
             default -> "No fue posible autenticar la petición.";
         };
         return problema(HttpStatus.UNAUTHORIZED, "No autenticado", detalle, request);
+    }
+
+    /** Una base de datos (la del módulo o la de la clínica, esta última por red/VPN) no responde: 503 en vez de un 500 genérico. */
+    @ExceptionHandler(DataAccessResourceFailureException.class)
+    ProblemDetail baseNoDisponible(DataAccessResourceFailureException ex, HttpServletRequest request) {
+        log.error("Base de datos no disponible en {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        return problema(HttpStatus.SERVICE_UNAVAILABLE, "Servicio no disponible",
+                "No se pudo consultar una base de datos. Si usa la de la clínica, verifique la conexión de red/VPN e intente de nuevo.",
+                request);
+    }
+
+    /**
+     * El login envuelve en este tipo los fallos del servicio de usuarios. Si la causa es una base caída, 503; cualquier
+     * otra causa es un error del servidor (no una credencial inválida), así que se registra y responde 500.
+     */
+    @ExceptionHandler(InternalAuthenticationServiceException.class)
+    ProblemDetail falloInternoDeAutenticacion(InternalAuthenticationServiceException ex, HttpServletRequest request) {
+        if (ex.getCause() instanceof DataAccessResourceFailureException causa) {
+            return baseNoDisponible(causa, request);
+        }
+        return inesperado(ex, request);
     }
 
     /** Violaciones de restricciones de la base de datos (índices únicos, checks, trigger de inmutabilidad). */

@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -96,10 +97,35 @@ public class ReportePdfService {
 
     // ------------------------------------------------------------------ secciones
 
+    /** "5001 · 7 años · Femenino · Nac. 14/05/2019"; la fecha de nacimiento y el sexo pueden faltar (datos de la clínica). */
+    static String lineaPaciente(Paciente paciente) {
+        List<String> partes = new ArrayList<>();
+        partes.add(paciente.getNroHistoria());
+        if (paciente.getFechaNac() != null) {
+            partes.add(Period.between(paciente.getFechaNac(), LocalDate.now()).getYears() + " años");
+        }
+        if ("M".equals(paciente.getSexo())) {
+            partes.add("Masculino");
+        } else if ("F".equals(paciente.getSexo())) {
+            partes.add("Femenino");
+        }
+        if (paciente.getFechaNac() != null) {
+            partes.add("Nac. " + formatear(paciente.getFechaNac()));
+        }
+        return String.join(" · ", partes);
+    }
+
+    /** "Rosa (Madre) · 900 000 001", sin los datos que falten. */
+    static String lineaApoderado(Paciente paciente) {
+        String nombre = paciente.getApoderadoRelacion() == null
+                ? paciente.getApoderadoNombre()
+                : paciente.getApoderadoNombre() + " (" + paciente.getApoderadoRelacion() + ")";
+        return paciente.getApoderadoTelefono() == null ? nombre : nombre + " · " + paciente.getApoderadoTelefono();
+    }
+
     private PdfPTable cabecera(Ciclo ciclo) {
         Paciente paciente = ciclo.getPaciente();
         Profesional profesional = ciclo.getProfesional();
-        int edad = Period.between(paciente.getFechaNac(), LocalDate.now()).getYears();
 
         PdfPTable tabla = new PdfPTable(2);
         tabla.setWidthPercentage(100);
@@ -108,13 +134,10 @@ public class ReportePdfService {
 
         Phrase datosPaciente = new Phrase();
         datosPaciente.add(new Phrase(paciente.getNombres() + "\n", ETIQUETA));
-        datosPaciente.add(new Phrase(paciente.getNroHistoria() + " · " + edad + " años · "
-                + ("M".equals(paciente.getSexo()) ? "Masculino" : "Femenino")
-                + " · Nac. " + formatear(paciente.getFechaNac()) + "\n", TEXTO));
+        datosPaciente.add(new Phrase(lineaPaciente(paciente) + "\n", TEXTO));
         datosPaciente.add(new Phrase("Diagnósticos: " + String.join("; ", paciente.getDiagnosticos()) + "\n", TEXTO));
         if (paciente.getApoderadoNombre() != null) {
-            datosPaciente.add(new Phrase("Apoderado: " + paciente.getApoderadoNombre()
-                    + " (" + paciente.getApoderadoRelacion() + ") · " + paciente.getApoderadoTelefono() + "\n", TEXTO));
+            datosPaciente.add(new Phrase("Apoderado: " + lineaApoderado(paciente) + "\n", TEXTO));
         }
         if (paciente.getCobertura() != null) {
             datosPaciente.add(new Phrase("Cobertura: " + paciente.getCobertura() + "\n", TEXTO));
