@@ -86,6 +86,24 @@ docker compose up -d db
 
 Luego arrancar la API otra vez (Flyway vuelve a cargar la semilla).
 
+## Auditoría de versiones
+
+Cada cambio en los datos del módulo (pacientes, profesionales, banco de objetivos, ciclos, objetivos, pasos, sesiones,
+evaluaciones, GAS y notas) queda versionado con Hibernate Envers (migración `V8__auditoria_versiones.sql`):
+
+- `tea_revision`: una fila por cambio con **fecha**, **usuario** (id, nombre, rol, profesional), **IP**, navegador y endpoint.
+- `<tabla>_aud`: copia completa del registro en cada versión (`revtype` 0 creado, 1 modificado, 2 eliminado).
+- Las tablas de auditoría son de solo inserción (un disparador impide modificarlas o borrarlas).
+
+Consulta (solo COORDINADOR y SISTEMAS):
+
+- `GET /api/v1/auditoria/{entidad}/{id}`: versiones 1..N de un registro, con autor, IP y los campos que cambiaron.
+  `entidad`: `paciente`, `profesional`, `banco-objetivo`, `ciclo`, `objetivo`, `paso`, `sesion`,
+  `evaluacion-objetivo`, `evaluacion-paso`, `resultado-gas`, `nota`.
+- `GET /api/v1/auditoria/revisiones?desde=AAAA-MM-DD&hasta=AAAA-MM-DD&usuario=…`: cambios por período o usuario.
+
+Para la base de la clínica, el equivalente está al final de `clinica-backend/docs/migracion_tablas_modulo.sql`.
+
 ## Limitación conocida
 
 Al abrir un ciclo nuevo (`POST /pacientes/{id}/ciclos`) el backend numera el ciclo contando los existentes, y los

@@ -14,6 +14,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.RelationTargetAuditMode;
 
 /**
  * Subobjetivo (paso) de un objetivo del ciclo. Ej.: para "Escribir su nombre" → permanecer sentado,
@@ -21,6 +23,7 @@ import org.hibernate.annotations.CreationTimestamp;
  * para conservar sus evaluaciones.
  */
 @Entity
+@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
 @Table(name = "tea_paso_objetivo")
 @Getter
 @Setter
@@ -28,8 +31,6 @@ import org.hibernate.annotations.CreationTimestamp;
 @AllArgsConstructor
 @Builder
 public class PasoObjetivo {
-
-    public static final int MAX_PASOS = 10;
 
     @Id
     @Column(length = 40)

@@ -14,9 +14,12 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.RelationTargetAuditMode;
 
 /** Evaluación de un objetivo en una sesión: % de éxito = aciertos / intentos (ej. 3 de 10 = 30 %). */
 @Entity
+@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
 @Table(name = "tea_evaluacion_objetivo")
 @Immutable
 @Getter

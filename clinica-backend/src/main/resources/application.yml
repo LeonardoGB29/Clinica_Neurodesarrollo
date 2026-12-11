@@ -21,6 +21,12 @@ spring:
     properties:
       hibernate:
         default_batch_fetch_size: 50
+      # Auditoría de versiones (Hibernate Envers): tablas espejo <tabla>_aud y revisiones en tea_revision (V8).
+      org.hibernate.envers:
+        audit_table_suffix: _aud
+        revision_field_name: rev
+        revision_type_field_name: revtype
+        store_data_at_delete: true
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -31,6 +37,9 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
+  # La IP del cliente se toma de X-Forwarded-For solo si la petición llega desde un proxy de red interna
+  # (Nginx del frontend); así la auditoría registra la IP real y no la del proxy.
+  forward-headers-strategy: native
 
 app:
   clinica:

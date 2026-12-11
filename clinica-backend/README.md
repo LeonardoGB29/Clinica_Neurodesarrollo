@@ -109,7 +109,7 @@ Todas las rutas, salvo `POST /auth/login`, Swagger y `/actuator/health`, requier
 | POST | `/ciclos/{id}/objetivos` | Activar objetivo `{bankId, baseline?, target?}` | 201 · **409 si ya hay 3** |
 | PATCH | `/ciclos/{id}/objetivos/{objetivoId}` | Ajustar `{baseline?, target?}` | objetivo actualizado |
 | DELETE | `/ciclos/{id}/objetivos/{objetivoId}` | Retirar objetivo del ciclo | 204 |
-| POST | `/ciclos/{id}/objetivos/{objetivoId}/pasos` | Agregar subobjetivo (paso) `{text}` | 201 · 409 si ya hay 10 |
+| POST | `/ciclos/{id}/objetivos/{objetivoId}/pasos` | Agregar subobjetivo (paso) `{text}` | 201 · 409 si ya existe un paso con ese texto |
 | PATCH | `/ciclos/{id}/objetivos/{objetivoId}/pasos/{pasoId}` | Editar el texto de un paso `{text}` | paso actualizado |
 | DELETE | `/ciclos/{id}/objetivos/{objetivoId}/pasos/{pasoId}` | Retirar un paso (se conserva en el historial) | 204 |
 | GET | `/ciclos/{id}/sesiones` | Historial de sesiones (solo lectura) | `sessionHistory` |
@@ -153,7 +153,7 @@ de los objetivos activos. En `GET /ciclos/{id}/sesiones` vuelve como `stepEvalua
 Cada objetivo se divide en pasos medibles (ej. "Escribir su nombre" → permanecer sentado, agarrar el lápiz,
 escribir). Los pasos que se indican al crear el objetivo se guardan en el banco de la especialidad
 (`tea_banco_objetivo.pasos`), visibles para todos sus profesionales, y se copian al activarlo en un ciclo. En el ciclo
-el texto del objetivo principal no se edita; los pasos sí (máx. 10). Migración: `V7__subobjetivos.sql` (tablas `tea_paso_objetivo` y `tea_evaluacion_paso`).
+el texto del objetivo principal no se edita; los pasos sí (sin límite de cantidad). Migración: `V7__subobjetivos.sql` (tablas `tea_paso_objetivo` y `tea_evaluacion_paso`).
 
 ### Respuesta de `GET /ciclos/{id}/progreso`
 

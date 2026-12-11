@@ -2,8 +2,6 @@ import { useState } from "react";
 import { Check, Footprints, Pencil, Plus, Trash2, X } from "lucide-react";
 import Button from "../ui/Button";
 
-const MAX_STEPS = 10;
-
 function StepRow({ step, index, onEdit, onRemove, notify }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -120,7 +118,6 @@ export default function StepsEditor({ objective, onAdd, onEdit, onRemove, notify
   const steps = objective.steps ?? [];
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const canAdd = steps.length < MAX_STEPS;
 
   const add = async (e) => {
     e.preventDefault();
@@ -157,21 +154,19 @@ export default function StepsEditor({ objective, onAdd, onEdit, onRemove, notify
       ) : (
         <p className="text-xs text-slate-500">Sin pasos. Divide el objetivo en pasos medibles para seguir su avance.</p>
       )}
-      {canAdd && (
-        <form onSubmit={add} className="no-print mt-2 flex gap-2">
-          <input
-            className="input h-9 py-0 text-sm"
-            placeholder="Nuevo paso, ej. Permanecer sentado 5 minutos"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            maxLength={200}
-            aria-label={`Nuevo paso para ${objective.text}`}
-          />
-          <Button type="submit" size="sm" variant="outline" icon={Plus} disabled={!text.trim() || busy}>
-            Paso
-          </Button>
-        </form>
-      )}
+      <form onSubmit={add} className="no-print mt-2 flex gap-2">
+        <input
+          className="input h-9 py-0 text-sm"
+          placeholder="Nuevo paso, ej. Permanecer sentado 5 minutos"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          maxLength={200}
+          aria-label={`Nuevo paso para ${objective.text}`}
+        />
+        <Button type="submit" size="sm" variant="outline" icon={Plus} disabled={!text.trim() || busy}>
+          Paso
+        </Button>
+      </form>
     </div>
   );
 }

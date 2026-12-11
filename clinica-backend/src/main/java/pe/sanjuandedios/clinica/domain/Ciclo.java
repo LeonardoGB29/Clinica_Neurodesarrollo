@@ -22,12 +22,16 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.RelationTargetAuditMode;
+import org.hibernate.envers.NotAudited;
 
 /**
  * Ciclo terapéutico de un paciente en una especialidad: 12 sesiones (12 semanas),
  * máximo 3 objetivos activos. Solo puede haber un ciclo abierto por paciente y especialidad.
  */
 @Entity
+@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
 @Table(name = "tea_ciclo")
 @Getter
 @Setter
@@ -89,6 +93,7 @@ public class Ciclo {
 
     /** Todos los objetivos del ciclo (activos y retirados). */
     @Builder.Default
+    @NotAudited
     @OneToMany(mappedBy = "ciclo")
     @OrderBy("orden ASC")
     private List<ObjetivoCiclo> objetivos = new ArrayList<>();

@@ -20,12 +20,16 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SQLRestriction;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.RelationTargetAuditMode;
+import org.hibernate.envers.NotAudited;
 
 /**
  * Objetivo activado en un ciclo (máx. 3 activos por ciclo).
  * lineaBase: % de éxito en la evaluación inicial; meta: % esperado al cierre (nivel 0 de la escala GAS).
  */
 @Entity
+@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
 @Table(name = "tea_objetivo_ciclo")
 @Getter
 @Setter
@@ -73,6 +77,7 @@ public class ObjetivoCiclo {
 
     /** Subobjetivos (pasos) vigentes del objetivo, en orden. */
     @Builder.Default
+    @NotAudited
     @OneToMany(mappedBy = "objetivoCiclo", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @SQLRestriction("activo")
     @OrderBy("orden ASC")

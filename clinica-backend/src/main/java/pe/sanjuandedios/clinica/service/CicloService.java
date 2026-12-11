@@ -254,9 +254,6 @@ public class CicloService {
         cargarAbiertoParaEdicion(cicloId, usuario);
         ObjetivoCiclo objetivo = cargarObjetivoActivo(cicloId, objetivoId);
         List<PasoObjetivo> pasos = pasoObjetivoRepository.findByObjetivoCicloIdAndActivoTrueOrderByOrdenAsc(objetivoId);
-        if (pasos.size() >= PasoObjetivo.MAX_PASOS) {
-            throw new ReglaNegocioException("Límite alcanzado: máximo %d pasos por objetivo.".formatted(PasoObjetivo.MAX_PASOS));
-        }
         String texto = textoPaso(request);
         validarPasoNoRepetido(pasos, texto, null);
         int orden = pasos.stream().mapToInt(PasoObjetivo::getOrden).max().orElse(0) + 1;

@@ -23,7 +23,6 @@ public final class Requests {
     public record CrearBancoObjetivoRequest(
             @Size(max = 4) String specialtyId,
             @NotBlank @Size(min = 8, max = 300, message = "Describe el objetivo con más detalle (mín. 8 caracteres).") String text,
-            @Size(max = 10, message = "Máximo 10 pasos por objetivo.")
             List<@NotBlank @Size(max = 200, message = "Cada paso admite hasta 200 caracteres.") String> steps) {
 
         public CrearBancoObjetivoRequest(String specialtyId, String text) {

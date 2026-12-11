@@ -80,7 +80,7 @@ public class CicloController {
 
     @PostMapping("/{id}/objetivos/{objetivoId}/pasos")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Agrega un subobjetivo (paso) al objetivo", description = "409 si ya tiene 10 pasos o uno con el mismo texto.")
+    @Operation(summary = "Agrega un subobjetivo (paso) al objetivo", description = "409 si el objetivo ya tiene un paso con el mismo texto.")
     public PasoDTO agregarPaso(@PathVariable String id,
                                @PathVariable String objetivoId,
                                @Valid @RequestBody PasoRequest request,

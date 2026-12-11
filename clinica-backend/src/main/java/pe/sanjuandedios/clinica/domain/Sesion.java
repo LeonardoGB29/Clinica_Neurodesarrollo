@@ -21,6 +21,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Immutable;
+import org.hibernate.envers.Audited;
+import org.hibernate.envers.RelationTargetAuditMode;
+import org.hibernate.envers.NotAudited;
 
 /**
  * Sesión registrada de un ciclo. Es inmutable una vez guardada: Hibernate ignora
@@ -28,6 +31,7 @@ import org.hibernate.annotations.Immutable;
  * mediante un trigger (ver V1__esquema_inicial.sql).
  */
 @Entity
+@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
 @Table(name = "tea_sesion")
 @Immutable
 @Getter
@@ -69,10 +73,12 @@ public class Sesion {
     private Instant registradoEn;
 
     @Builder.Default
+    @NotAudited
     @OneToMany(mappedBy = "sesion", cascade = CascadeType.ALL)
     private List<EvaluacionObjetivo> evaluaciones = new ArrayList<>();
 
     @Builder.Default
+    @NotAudited
     @OneToMany(mappedBy = "sesion", cascade = CascadeType.ALL)
     private List<EvaluacionPaso> evaluacionesPaso = new ArrayList<>();
 

@@ -121,7 +121,7 @@ export default function ObjectivesPanel({
 
   const pushNewStep = () => {
     const clean = normalizeSpaces(newStep);
-    if (!clean || newSteps.length >= 10) return;
+    if (!clean) return;
     if (newSteps.some((st) => st.toLowerCase() === clean.toLowerCase())) {
       setNewStep("");
       return;
@@ -257,7 +257,6 @@ export default function ObjectivesPanel({
                 }
               }}
               maxLength={200}
-              disabled={newSteps.length >= 10}
               aria-label="Nuevo paso del objetivo"
             />
             <Button
@@ -265,7 +264,7 @@ export default function ObjectivesPanel({
               size="icon"
               icon={Plus}
               onClick={pushNewStep}
-              disabled={!newStep.trim() || newSteps.length >= 10}
+              disabled={!newStep.trim()}
               aria-label="Agregar paso"
               title="Agregar paso"
             />
