@@ -32,7 +32,8 @@ import org.testcontainers.junit.jupiter.Testcontainers;
  * migraciones Flyway V1 + V2, seguridad JWT y el contrato API con los datos semilla.
  * Se omite automáticamente si Docker no está disponible.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+// Modo local (tablas propias, usuarios semilla): la fuente de la clínica se prueba en ClinicaFuenteIntegrationTest.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "app.clinica.enabled=false")
 @Testcontainers(disabledWithoutDocker = true)
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class ClinicaApiIntegrationTest {

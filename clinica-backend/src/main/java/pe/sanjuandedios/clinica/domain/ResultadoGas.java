@@ -20,7 +20,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 /** Resultado definitivo de la escala GAS (-2…+2) de un objetivo, generado al cerrar el ciclo. */
 @Entity
-@Table(name = "resultado_gas")
+@Table(name = "tea_resultado_gas")
 @Getter
 @Setter
 @NoArgsConstructor

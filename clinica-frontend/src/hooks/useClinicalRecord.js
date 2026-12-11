@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api/clinicaApi";
 import { ApiError, errorMessage } from "../api/client";
 import { todayIso } from "../utils/dates";
+import { normalizeSpaces } from "../utils/text";
 import { successRate } from "../utils/progress";
 
 const EMPTY_EVALUATION = { hits: "", total: "10" };
@@ -233,9 +234,9 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
   const createObjective = useCallback(
     async (text, steps = []) => {
       if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
-      const clean = String(text ?? "").trim().replace(/\s+/g, " ");
+      const clean = normalizeSpaces(text);
       if (clean.length < 8) return { ok: false, message: "Describe el objetivo con más detalle (mín. 8 caracteres)." };
-      const cleanSteps = steps.map((st) => String(st ?? "").trim().replace(/\s+/g, " ")).filter(Boolean);
+      const cleanSteps = steps.map(normalizeSpaces).filter(Boolean);
 
       let bankItem;
       try {
@@ -384,53 +385,62 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
     setDraft((prev) => syncDraftObjectives(prev, nextObjectives));
   }, []);
 
-  /** Agrega un subobjetivo (paso) al objetivo (POST /ciclos/{id}/objetivos/{objetivoId}/pasos). */
-  const addStep = useCallback(
-    async (objectiveId, text) => {
+  /**
+   * Ejecuta una operación sobre los pasos de un objetivo: valida el texto (si lo hay), llama a la API y, si
+   * responde bien, aplica el cambio en el estado. Resuelve { ok, message } para el Toast.
+   */
+  const runStepAction = useCallback(
+    async ({ objectiveId, text, call, apply, message }) => {
       if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
-      const clean = String(text ?? "").trim().replace(/\s+/g, " ");
-      if (!clean) return { ok: false, message: "Describe el paso." };
+      const clean = text === undefined ? undefined : normalizeSpaces(text);
+      if (clean === "") return { ok: false, message: "Describe el paso." };
       try {
-        const step = await api.agregarPaso(cycleId, objectiveId, clean);
-        setObjectiveSteps(objectiveId, (steps) => [...steps, step]);
-        return { ok: true, message: "Paso agregado al objetivo." };
+        const result = await call(clean);
+        setObjectiveSteps(objectiveId, (steps) => apply(steps, result));
+        return { ok: true, message };
       } catch (err) {
         return failure(err);
       }
     },
     [cycleId, setObjectiveSteps]
+  );
+
+  /** Agrega un subobjetivo (paso) al objetivo (POST /ciclos/{id}/objetivos/{objetivoId}/pasos). */
+  const addStep = useCallback(
+    (objectiveId, text) =>
+      runStepAction({
+        objectiveId,
+        text,
+        call: (clean) => api.agregarPaso(cycleId, objectiveId, clean),
+        apply: (steps, step) => [...steps, step],
+        message: "Paso agregado al objetivo.",
+      }),
+    [cycleId, runStepAction]
   );
 
   /** Edita el texto de un paso (PATCH). Las sesiones ya guardadas conservan el texto anterior. */
   const editStep = useCallback(
-    async (objectiveId, stepId, text) => {
-      if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
-      const clean = String(text ?? "").trim().replace(/\s+/g, " ");
-      if (!clean) return { ok: false, message: "Describe el paso." };
-      try {
-        const step = await api.editarPaso(cycleId, objectiveId, stepId, clean);
-        setObjectiveSteps(objectiveId, (steps) => steps.map((st) => (st.id === stepId ? step : st)));
-        return { ok: true, message: "Paso actualizado." };
-      } catch (err) {
-        return failure(err);
-      }
-    },
-    [cycleId, setObjectiveSteps]
+    (objectiveId, stepId, text) =>
+      runStepAction({
+        objectiveId,
+        text,
+        call: (clean) => api.editarPaso(cycleId, objectiveId, stepId, clean),
+        apply: (steps, step) => steps.map((st) => (st.id === stepId ? step : st)),
+        message: "Paso actualizado.",
+      }),
+    [cycleId, runStepAction]
   );
 
   /** Retira un paso del objetivo (DELETE). Sus evaluaciones previas se conservan en el historial. */
   const removeStep = useCallback(
-    async (objectiveId, stepId) => {
-      if (!cycleId) return { ok: false, message: "La ficha aún se está cargando." };
-      try {
-        await api.retirarPaso(cycleId, objectiveId, stepId);
-        setObjectiveSteps(objectiveId, (steps) => steps.filter((st) => st.id !== stepId));
-        return { ok: true, message: "Paso retirado del objetivo." };
-      } catch (err) {
-        return failure(err);
-      }
-    },
-    [cycleId, setObjectiveSteps]
+    (objectiveId, stepId) =>
+      runStepAction({
+        objectiveId,
+        call: () => api.retirarPaso(cycleId, objectiveId, stepId),
+        apply: (steps) => steps.filter((st) => st.id !== stepId),
+        message: "Paso retirado del objetivo.",
+      }),
+    [cycleId, runStepAction]
   );
 
   // ------------------------------------------------------------------ borrador de la sesión en curso
@@ -574,7 +584,7 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
       }
       const body = { specialtyId };
       if (startDate) body.startDate = startDate;
-      const cleanFrequency = String(frequency ?? "").trim().replace(/\s+/g, " ");
+      const cleanFrequency = normalizeSpaces(frequency);
       if (cleanFrequency) body.frequency = cleanFrequency;
       if (Number(totalSessions) > 0) body.totalSessions = Number(totalSessions);
 

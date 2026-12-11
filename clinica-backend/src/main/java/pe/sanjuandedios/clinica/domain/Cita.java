@@ -23,7 +23,7 @@ import org.hibernate.annotations.CreationTimestamp;
 
 /** Cita de la agenda: un paciente atendido por un profesional en una fecha y hora. */
 @Entity
-@Table(name = "cita")
+@Table(name = "tea_cita")
 @Getter
 @Setter
 @NoArgsConstructor

@@ -75,7 +75,9 @@ public class SecurityConfig {
         return http.build();
     }
 
+    /** Modo local: contraseñas BCrypt. Con la fuente de la clínica el encoder es MD5 (ver {@code ClinicaDbConfig}). */
     @Bean
+    @ClinicaDeshabilitada
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }

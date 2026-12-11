@@ -15,7 +15,14 @@ public record CitaDTO(
         String specialtyId,
         String specialtyName,
         String professionalName,
-        PacienteResumenDTO patient) {
+        PacienteResumenDTO patient,
+        // Datos de la sesión en la clínica (solo con la fuente de la clínica; nulos en el modo local).
+        Long treatmentId,
+        Long prescriptionId,
+        Long orderId,
+        String procedureCode,
+        String procedureName,
+        String negotiation) {
 
     /** Datos básicos del paciente citado. */
     public record PacienteResumenDTO(

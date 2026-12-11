@@ -21,7 +21,7 @@ import org.hibernate.type.SqlTypes;
 
 /** Objetivo del banco de una especialidad; reutilizable en futuros ciclos. */
 @Entity
-@Table(name = "banco_objetivo")
+@Table(name = "tea_banco_objetivo")
 @Getter
 @Setter
 @NoArgsConstructor

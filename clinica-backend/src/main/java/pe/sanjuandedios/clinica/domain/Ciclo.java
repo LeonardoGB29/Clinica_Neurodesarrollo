@@ -28,7 +28,7 @@ import org.hibernate.annotations.CreationTimestamp;
  * máximo 3 objetivos activos. Solo puede haber un ciclo abierto por paciente y especialidad.
  */
 @Entity
-@Table(name = "ciclo")
+@Table(name = "tea_ciclo")
 @Getter
 @Setter
 @NoArgsConstructor

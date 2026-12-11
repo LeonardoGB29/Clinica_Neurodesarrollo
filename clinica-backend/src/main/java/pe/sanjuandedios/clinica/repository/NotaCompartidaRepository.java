@@ -12,6 +12,6 @@ public interface NotaCompartidaRepository extends JpaRepository<NotaCompartida, 
     List<NotaCompartida> findByPacienteIdOrderByFechaDescIdDesc(String pacienteId);
 
     /** Correlativo para generar ids legibles de notas (ej. "note-101"). */
-    @Query(value = "SELECT nextval('nota_compartida_seq')", nativeQuery = true)
+    @Query(value = "SELECT nextval('tea_nota_compartida_seq')", nativeQuery = true)
     long siguienteSecuencia();
 }

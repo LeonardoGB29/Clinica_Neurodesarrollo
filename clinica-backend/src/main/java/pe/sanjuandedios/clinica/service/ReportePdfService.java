@@ -4,6 +4,8 @@ import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import lombok.RequiredArgsConstructor;
@@ -98,10 +100,35 @@ public class ReportePdfService {
 
     // ------------------------------------------------------------------ secciones
 
+    /** "5001 · 7 años · Femenino · Nac. 14/05/2019"; la fecha de nacimiento y el sexo pueden faltar (datos de la clínica). */
+    static String lineaPaciente(Paciente paciente) {
+        List<String> partes = new ArrayList<>();
+        partes.add(paciente.getNroHistoria());
+        if (paciente.getFechaNac() != null) {
+            partes.add(Period.between(paciente.getFechaNac(), LocalDate.now()).getYears() + " años");
+        }
+        if ("M".equals(paciente.getSexo())) {
+            partes.add("Masculino");
+        } else if ("F".equals(paciente.getSexo())) {
+            partes.add("Femenino");
+        }
+        if (paciente.getFechaNac() != null) {
+            partes.add("Nac. " + formatear(paciente.getFechaNac()));
+        }
+        return String.join(" · ", partes);
+    }
+
+    /** "Rosa (Madre) · 900 000 001", sin los datos que falten. */
+    static String lineaApoderado(Paciente paciente) {
+        String nombre = paciente.getApoderadoRelacion() == null
+                ? paciente.getApoderadoNombre()
+                : paciente.getApoderadoNombre() + " (" + paciente.getApoderadoRelacion() + ")";
+        return paciente.getApoderadoTelefono() == null ? nombre : nombre + " · " + paciente.getApoderadoTelefono();
+    }
+
     private PdfPTable cabecera(Ciclo ciclo) {
         Paciente paciente = ciclo.getPaciente();
         Profesional profesional = ciclo.getProfesional();
-        int edad = Period.between(paciente.getFechaNac(), LocalDate.now()).getYears();
 
         PdfPTable tabla = new PdfPTable(2);
         tabla.setWidthPercentage(100);
@@ -110,13 +137,10 @@ public class ReportePdfService {
 
         Phrase datosPaciente = new Phrase();
         datosPaciente.add(new Phrase(paciente.getNombres() + "\n", ETIQUETA));
-        datosPaciente.add(new Phrase(paciente.getNroHistoria() + " · " + edad + " años · "
-                + ("M".equals(paciente.getSexo()) ? "Masculino" : "Femenino")
-                + " · Nac. " + formatear(paciente.getFechaNac()) + "\n", TEXTO));
+        datosPaciente.add(new Phrase(lineaPaciente(paciente) + "\n", TEXTO));
         datosPaciente.add(new Phrase("Diagnósticos: " + String.join("; ", paciente.getDiagnosticos()) + "\n", TEXTO));
         if (paciente.getApoderadoNombre() != null) {
-            datosPaciente.add(new Phrase("Apoderado: " + paciente.getApoderadoNombre()
-                    + " (" + paciente.getApoderadoRelacion() + ") · " + paciente.getApoderadoTelefono() + "\n", TEXTO));
+            datosPaciente.add(new Phrase("Apoderado: " + lineaApoderado(paciente) + "\n", TEXTO));
         }
         if (paciente.getCobertura() != null) {
             datosPaciente.add(new Phrase("Cobertura: " + paciente.getCobertura() + "\n", TEXTO));
@@ -177,20 +201,10 @@ public class ReportePdfService {
 
         StringBuilder evaluaciones = new StringBuilder();
         for (EvaluacionObjetivo evaluacion : sesion.getEvaluaciones()) {
-            Integer tasa = progresoService.tasaExito(evaluacion.getAciertos(), evaluacion.getIntentos());
-            evaluaciones.append("  • ").append(evaluacion.getObjetivoCiclo().getBancoObjetivo().getTexto())
-                    .append(": ").append(evaluacion.getAciertos()).append(" de ").append(evaluacion.getIntentos())
-                    .append(" (").append(tasa == null ? "—" : tasa + " %").append(")\n");
-            String objetivoId = evaluacion.getObjetivoCiclo().getId();
-            sesion.getEvaluacionesPaso().stream()
-                    .filter(p -> p.getPasoObjetivo().getObjetivoCiclo().getId().equals(objetivoId))
-                    .sorted(java.util.Comparator.comparingInt((EvaluacionPaso p) -> p.getPasoObjetivo().getOrden()))
-                    .forEach(p -> {
-                        Integer tasaPaso = progresoService.tasaExito(p.getAciertos(), p.getIntentos());
-                        evaluaciones.append("      – Paso: ").append(p.getTexto())
-                                .append(": ").append(p.getAciertos()).append(" de ").append(p.getIntentos())
-                                .append(" (").append(tasaPaso == null ? "—" : tasaPaso + " %").append(")\n");
-                    });
+            evaluaciones.append(lineaEvaluacion("  • ", evaluacion.getObjetivoCiclo().getBancoObjetivo().getTexto(),
+                    evaluacion.getAciertos(), evaluacion.getIntentos()));
+            pasosEvaluados(sesion, evaluacion.getObjetivoCiclo().getId()).forEach(paso -> evaluaciones.append(
+                    lineaEvaluacion("      – Paso: ", paso.getTexto(), paso.getAciertos(), paso.getIntentos())));
         }
         if (!evaluaciones.isEmpty()) {
             bloque.add(new Phrase("Evaluación de objetivos:\n" + evaluaciones, TEXTO));
@@ -204,6 +218,20 @@ public class ReportePdfService {
             bloque.add(new Phrase(sesion.getObservaciones() + "\n", TEXTO));
         }
         return bloque;
+    }
+
+    /** Pasos del objetivo evaluados en la sesión, en el orden del objetivo. */
+    private static List<EvaluacionPaso> pasosEvaluados(Sesion sesion, String objetivoId) {
+        return sesion.getEvaluacionesPaso().stream()
+                .filter(p -> p.getPasoObjetivo().getObjetivoCiclo().getId().equals(objetivoId))
+                .sorted(Comparator.comparingInt(p -> p.getPasoObjetivo().getOrden()))
+                .toList();
+    }
+
+    /** "  • Texto: 6 de 10 (60 %)" */
+    private String lineaEvaluacion(String vineta, String texto, int aciertos, int intentos) {
+        Integer tasa = progresoService.tasaExito(aciertos, intentos);
+        return "%s%s: %d de %d (%s)\n".formatted(vineta, texto, aciertos, intentos, tasa == null ? "—" : tasa + " %");
     }
 
     // ------------------------------------------------------------------ utilidades

@@ -7,6 +7,7 @@ import BankPicker from "./BankPicker";
 import StepsEditor from "./StepsEditor";
 import { blurOnWheel } from "../../utils/inputs";
 import { lastScore } from "../../utils/progress";
+import { normalizeSpaces } from "../../utils/text";
 import { seriesColor } from "../../utils/theme";
 
 const clampPct = (value) => Math.max(0, Math.min(100, Number(value) || 0));
@@ -119,7 +120,7 @@ export default function ObjectivesPanel({
   const stepActions = { onAdd: onAddStep, onEdit: onEditStep, onRemove: onRemoveStep };
 
   const pushNewStep = () => {
-    const clean = newStep.trim().replace(/\s+/g, " ");
+    const clean = normalizeSpaces(newStep);
     if (!clean || newSteps.length >= 10) return;
     if (newSteps.some((st) => st.toLowerCase() === clean.toLowerCase())) {
       setNewStep("");

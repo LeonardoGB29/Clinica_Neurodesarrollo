@@ -1,0 +1,549 @@
+package pe.sanjuandedios.clinica.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.EncodedResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.util.DigestUtils;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import pe.sanjuandedios.clinica.clinicadb.ClinicaDb;
+
+/**
+ * Login y agenda con la fuente de la clínica ({@code app.clinica.enabled=true}) contra el esquema real
+ * {@code sch_clinica} (clinica/sch_clinica_esquema.sql) con datos sintéticos (clinica/sch_clinica_datos.sql).
+ * Un mismo PostgreSQL 16 hace de base propia del módulo y de BD de la clínica. Ver el comentario del archivo de datos
+ * para las cuentas de prueba (clave de todas: clinic2026).
+ */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Testcontainers(disabledWithoutDocker = true)
+class ClinicaFuenteIntegrationTest {
+
+    @Container
+    @ServiceConnection
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    private static final String CLAVE = "clinic2026";
+
+    @DynamicPropertySource
+    static void clinica(DynamicPropertyRegistry registry) {
+        registry.add("app.clinica.enabled", () -> "true");
+        registry.add("app.clinica.datasource.host", POSTGRES::getHost);
+        registry.add("app.clinica.datasource.port", () -> POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT));
+        registry.add("app.clinica.datasource.name", POSTGRES::getDatabaseName);
+        registry.add("app.clinica.datasource.username", POSTGRES::getUsername);
+        registry.add("app.clinica.datasource.password", POSTGRES::getPassword);
+        // Pacientes, profesionales y ciclos del módulo con los mismos códigos que la clínica (datos ficticios).
+        registry.add("spring.flyway.locations", () -> "classpath:db/migration,classpath:clinica/flyway-sim");
+    }
+
+    @BeforeAll
+    static void cargarClinica() throws Exception {
+        try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            for (String archivo : new String[] {"clinica/sch_clinica_esquema.sql", "clinica/sch_clinica_datos.sql"}) {
+                ScriptUtils.executeSqlScript(c, new EncodedResource(new ClassPathResource(archivo), StandardCharsets.UTF_8));
+            }
+        }
+    }
+
+    @Autowired
+    TestRestTemplate rest;
+    @Autowired
+    ClinicaDb clinicaDb;
+    /** Base propia del módulo (tablas tea_*), distinta de la de la clínica. */
+    @Autowired
+    JdbcTemplate local;
+
+    // ------------------------------------------------------------------ login
+
+    @Test
+    void loginConClaveMd5DevuelveJwtYDatosDelProfesional() {
+        ResponseEntity<JsonNode> r = login("dhuerta", CLAVE);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody().get("token").asText()).isNotBlank();
+        assertThat(r.getBody().at("/usuario/id").asText()).isEqualTo("900001");
+        assertThat(r.getBody().at("/usuario/nombreUsuario").asText()).isEqualTo("dhuerta");
+        assertThat(r.getBody().at("/usuario/profesionalId").asText()).isEqualTo("900001");
+        assertThat(r.getBody().at("/usuario/specialtyId").asText()).isEqualTo("TO");
+        assertThat(r.getBody().at("/usuario/rol").asText()).isEqualTo("TERAPEUTA");
+    }
+
+    @Test
+    void psicologiaTieneRolPsicologoYElCodigo96SeMapeaAPS() {
+        JsonNode usuario = login("rtello", CLAVE).getBody().get("usuario");
+
+        assertThat(usuario.get("rol").asText()).isEqualTo("PSICOLOGO");
+        assertThat(usuario.get("specialtyId").asText()).isEqualTo("PS");
+    }
+
+    @Test
+    void lasCuatroEspecialidadesSeMapeanALosIdsDelFrontend() {
+        assertThat(login("hcornejo", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("TL");   // 119
+        assertThat(login("dhuerta", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("TO");  // 122
+        assertThat(login("gvaldivia", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("TF");    // 116
+        assertThat(login("rtello", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("PS");    // 96
+    }
+
+    @Test
+    void laRespuestaNuncaIncluyeElHashDeLaContrasena() {
+        String md5 = DigestUtils.md5DigestAsHex(CLAVE.getBytes(StandardCharsets.UTF_8));
+
+        ResponseEntity<String> bruta = rest.postForEntity("/api/v1/auth/login",
+                Map.of("usuario", "dhuerta", "clave", CLAVE), String.class);
+        JsonNode usuario = login("dhuerta", CLAVE).getBody().get("usuario");
+
+        assertThat(bruta.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(bruta.getBody()).doesNotContain(md5);
+        assertThat(usuario.fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("id", "nombreUsuario", "rol", "profesionalId", "specialtyId");
+    }
+
+    @Test
+    void claveIncorrectaResponde401() {
+        ResponseEntity<JsonNode> r = login("dhuerta", "otra-clave");
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(r.getBody().get("detail").asText()).contains("incorrectos");
+    }
+
+    @Test
+    void cuentaInexistenteResponde401() {
+        assertThat(login("no-existe", CLAVE).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void cuentaConEspecialidadNoAdmitidaResponde401() {
+        assertThat(login("klanda", CLAVE).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void cuentaSinEspecialidadResponde401() {
+        assertThat(login("sinesp", CLAVE).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void laCuentaSeBuscaConCoincidenciaExactaComoEnLaConsultaDeLaClinica() {
+        assertThat(login("DHUERTA", CLAVE).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void sinTokenLaAgendaResponde401() {
+        assertThat(rest.getForEntity("/api/v1/agenda", JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void profesionalMeSaleDelUsuarioAutenticado() {
+        JsonNode me = get("/api/v1/profesionales/me", tokenDe("dhuerta")).getBody();
+
+        assertThat(me.get("id").asText()).isEqualTo("900001");
+        assertThat(me.get("fullName").asText()).isEqualTo("HUERTA LLANOS, DANIELA");
+        assertThat(me.get("initials").asText()).isEqualTo("DH");
+        assertThat(me.get("specialtyId").asText()).isEqualTo("TO");
+        assertThat(me.get("college").asText()).as("el colegio sale de la especialidad").isEqualTo("CTMP");
+        assertThat(get("/api/v1/profesionales/me", tokenDe("rtello")).getBody().get("college").asText()).isEqualTo("CPsP");
+    }
+
+    @Test
+    void unApellidoMaternoNuloNoAnulaElNombre() {
+        JsonNode me = get("/api/v1/profesionales/me", tokenDe("fespinoza")).getBody();
+
+        assertThat(me.get("fullName").asText()).isEqualTo("ESPINOZA, FIORELLA");
+    }
+
+    // ------------------------------------------------------------------ agenda
+
+    @Test
+    void agendaDelDiaListaSoloLasSesionesDelProfesionalPorHora() {
+        JsonNode citas = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("dhuerta")).getBody();
+
+        // 08:00, 08:30, 09:30 y 23:30. Quedan fuera: 2026-12-02 00:00, 2026-11-30 23:30, otra especialidad (100) y otro profesional.
+        assertThat(citas.findValuesAsText("time")).containsExactly("08:00:00", "08:30:00", "09:30:00", "23:30:00");
+        assertThat(idsDeCitas(citas)).containsExactly("20001", "20002", "20003", "20004");
+        assertThat(citas.findValuesAsText("fullName")).doesNotContain("ZAVALA NINA, THIAGO", "ORELLANA SUAREZ, SEBASTIAN");
+    }
+
+    @Test
+    void laCitaTieneLaFormaDelContratoMasLosDatosDeLaClinica() {
+        JsonNode primera = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("dhuerta")).getBody().get(0);
+
+        assertThat(primera.get("id").asLong()).isEqualTo(20001L);
+        assertThat(primera.get("date").asText()).isEqualTo("2026-12-01");
+        assertThat(primera.get("time").asText()).isEqualTo("08:00:00");
+        assertThat(primera.get("durationMinutes").asInt()).isEqualTo(30);
+        assertThat(primera.get("status").asText()).isEqualTo("scheduled");
+        assertThat(primera.get("specialtyId").asText()).isEqualTo("TO");
+        assertThat(primera.get("specialtyName").asText()).isEqualTo("TERAPIA OCUPACIONAL");
+        assertThat(primera.get("professionalName").asText()).isEqualTo("HUERTA LLANOS, DANIELA");
+        assertThat(primera.at("/patient/id").asText()).isEqualTo("910001");
+        assertThat(primera.at("/patient/fullName").asText()).isEqualTo("CHIRINOS LUNA, VALENTINA");
+        assertThat(primera.at("/patient/initials").asText()).isEqualTo("VC");
+        assertThat(primera.at("/patient/historyNumber").asText()).isEqualTo("5001");
+        assertThat(primera.at("/patient/diagnoses")).isEmpty();
+        // Datos de receta, orden, SEGUS y negociación de la consulta de la clínica.
+        assertThat(primera.get("treatmentId").asLong()).isEqualTo(1001L);
+        assertThat(primera.get("prescriptionId").asLong()).isEqualTo(8001L);
+        assertThat(primera.get("orderId").asLong()).isEqualTo(9001L);
+        assertThat(primera.get("procedureCode").asText()).isEqualTo("340106");
+        assertThat(primera.get("procedureName").asText()).startsWith("TRATAMIENTO SIMULTÁNEO");
+        assertThat(primera.get("negotiation").asText()).isEqualTo("PARTICULAR");
+    }
+
+    @Test
+    void laAsistenciaDeLaClinicaSeTraduceAlEstadoDeLaCita() {
+        JsonNode citas = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("dhuerta")).getBody();
+
+        assertThat(citas.get(0).get("status").asText()).isEqualTo("scheduled"); // asistencia 0
+        assertThat(citas.get(1).get("status").asText()).isEqualTo("cancelled"); // asistencia 2
+        assertThat(citas.get(2).get("status").asText()).isEqualTo("attended");  // asistencia 1
+    }
+
+    @Test
+    void unaSesionSinRecetaNiOrdenSigueApareciendoEnLaAgenda() {
+        JsonNode sinReceta = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("dhuerta")).getBody().get(1);
+
+        assertThat(sinReceta.get("id").asLong()).isEqualTo(20002L);
+        assertThat(sinReceta.at("/patient/fullName").asText()).isEqualTo("BARRIOS, CAMILA"); // apellido materno nulo
+        assertThat(sinReceta.get("prescriptionId").isNull()).isTrue();
+        assertThat(sinReceta.get("orderId").isNull()).isTrue();
+        assertThat(sinReceta.get("procedureCode").isNull()).isTrue();
+        assertThat(sinReceta.get("negotiation").isNull()).isTrue();
+    }
+
+    @Test
+    void cadaProfesionalVeSoloSuAgenda() {
+        JsonNode lenguaje = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("hcornejo")).getBody();
+        JsonNode psicologia = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("rtello")).getBody();
+
+        assertThat(idsDeCitas(lenguaje)).containsExactly("20009");
+        assertThat(idsDeCitas(psicologia)).containsExactly("20011");
+    }
+
+    @Test
+    void elDiaAnteriorYElSiguienteTienenSusPropiasSesiones() {
+        assertThat(idsDeCitas(get("/api/v1/agenda?fecha=2026-11-30", tokenDe("dhuerta")).getBody()))
+                .containsExactly("20006");
+        assertThat(idsDeCitas(get("/api/v1/agenda?fecha=2026-12-02", tokenDe("dhuerta")).getBody()))
+                .containsExactly("20005");
+    }
+
+    @Test
+    void unDiaSinSesionesDevuelveUnaListaVacia() {
+        ResponseEntity<JsonNode> r = get("/api/v1/agenda?fecha=2026-12-25", tokenDe("dhuerta"));
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(r.getBody().isArray()).isTrue();
+        assertThat(r.getBody()).isEmpty();
+    }
+
+    @Test
+    void sinFechaLaAgendaResponde200() {
+        assertThat(get("/api/v1/agenda", tokenDe("dhuerta")).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void resumenDelMesCuentaLasSesionesPorDiaConElMismoCriterioQueLaLista() {
+        JsonNode dias = get("/api/v1/agenda/resumen?mes=2026-12", tokenDe("dhuerta")).getBody();
+
+        assertThat(dias).hasSize(3);
+        assertThat(dias.get(0).get("date").asText()).isEqualTo("2026-12-01");
+        assertThat(dias.get(0).get("total").asInt()).isEqualTo(4);
+        assertThat(dias.get(1).get("date").asText()).isEqualTo("2026-12-02");
+        assertThat(dias.get(1).get("total").asInt()).isEqualTo(1);
+        assertThat(dias.get(2).get("date").asText()).isEqualTo("2026-12-15");
+        assertThat(dias.get(2).get("total").asInt()).isEqualTo(2);
+    }
+
+    // ------------------------------------------------------------------ ficha de evolución (tablas tea_*)
+
+    @Test
+    void laFichaDelPacienteDeLaAgendaSeAbreConElCodigoDeLaClinica() {
+        JsonNode cita = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("dhuerta")).getBody().get(0);
+        String pacienteId = cita.at("/patient/id").asText();
+
+        JsonNode paciente = get("/api/v1/pacientes/" + pacienteId, tokenDe("dhuerta")).getBody();
+
+        assertThat(pacienteId).isEqualTo("910001");
+        assertThat(paciente.get("fullName").asText()).isEqualTo("CHIRINOS LUNA, VALENTINA");
+        assertThat(paciente.get("historyNumber").asText()).isEqualTo(cita.at("/patient/historyNumber").asText());
+    }
+
+    @Test
+    void elCicloAbiertoDelPacienteTraeSusObjetivosYSuProgreso() {
+        String token = tokenDe("dhuerta");
+
+        JsonNode ciclo = get("/api/v1/pacientes/910001/ciclos?especialidad=TO", token).getBody();
+        JsonNode progreso = get("/api/v1/ciclos/sim-cic-TO-910001/progreso", token).getBody();
+
+        assertThat(ciclo.get("id").asText()).isEqualTo("sim-cic-TO-910001");
+        assertThat(ciclo.get("status").asText()).isEqualTo("open");
+        assertThat(ciclo.get("currentSession").asInt()).isEqualTo(4);
+        assertThat(ciclo.get("objectives")).hasSize(2);
+        assertThat(progreso.get("objectives").get(0).get("lastScore").asInt()).isEqualTo(50);
+        assertThat(get("/api/v1/ciclos/sim-cic-TO-910001/sesiones", token).getBody()).hasSize(3);
+    }
+
+    @Test
+    void laVista360MuestraElProgresoEnLasOtrasEspecialidades() {
+        JsonNode vista = get("/api/v1/pacientes/910001/vista-360", tokenDe("dhuerta")).getBody();
+
+        assertThat(vista).hasSize(1);
+        assertThat(vista.get(0).get("specialtyId").asText()).isEqualTo("TL");
+        assertThat(vista.get(0).get("professionalName").asText()).isEqualTo("Lic. Hugo Cornejo Baldeon");
+    }
+
+    @Test
+    void elTerapeutaRegistraLaPrimeraSesionYSoloSeEscribeEnLasTablasDelModulo() {
+        var clinica = clinicaDb.jdbc().getJdbcOperations();
+        Integer sesionesClinicaAntes = clinica.queryForObject("SELECT count(*) FROM sch_clinica.tbl_tratamiento_sesion", Integer.class);
+
+        ResponseEntity<JsonNode> creada = post("/api/v1/ciclos/sim-cic-TO-910002/sesiones", tokenDe("dhuerta"), Map.of(
+                "number", 1,
+                "date", "2026-12-08",
+                "evaluations", Map.of("sim-obj-3", Map.of("hits", 5, "total", 10)),
+                "activity", "Evaluación de línea base de la pinza.",
+                "achievement", "Pinza trípode con guía parcial."));
+
+        assertThat(creada.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(creada.getBody().get("number").asInt()).isEqualTo(1);
+        assertThat(creada.getBody().get("professionalName").asText()).isEqualTo("Lic. Daniela Huerta Llanos");
+        assertThat(get("/api/v1/pacientes/910002/ciclos?especialidad=TO", tokenDe("dhuerta")).getBody()
+                .get("currentSession").asInt()).isEqualTo(2);
+        // La BD de la clínica no se tocó (además de ser de solo lectura).
+        assertThat(clinica.queryForObject("SELECT count(*) FROM sch_clinica.tbl_tratamiento_sesion", Integer.class))
+                .isEqualTo(sesionesClinicaAntes);
+    }
+
+    @Test
+    void unTerapeutaDeOtraEspecialidadPuedeLeerPeroNoModificarElCiclo() {
+        String token = tokenDe("hcornejo");
+
+        assertThat(get("/api/v1/ciclos/sim-cic-TO-910001/sesiones", token).getStatusCode()).isEqualTo(HttpStatus.OK);
+        ResponseEntity<JsonNode> intento = post("/api/v1/ciclos/sim-cic-TO-910001/sesiones", token, Map.of(
+                "evaluations", Map.of("sim-obj-1", Map.of("hits", 5, "total", 10)),
+                "activity", "x", "achievement", "y"));
+
+        assertThat(intento.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    // ------------------------------------------------------------------ pacientes nuevos: se copian a tea_* al ver la agenda
+
+    @Test
+    void alVerLaAgendaSeCopianAlModuloElProfesionalYLosPacientesNuevos() {
+        var clinica = clinicaDb.jdbc().getJdbcOperations();
+        Integer personasAntes = clinica.queryForObject("SELECT count(*) FROM sch_clinica.tbl_persona", Integer.class);
+        String token = tokenDe("fespinoza");
+
+        JsonNode agenda = get("/api/v1/agenda?fecha=2026-12-03", token).getBody();
+
+        // La agenda se devuelve completa (910006 aparece dos veces) y queda copiado lo que faltaba.
+        assertThat(idsDeCitas(agenda)).containsExactly("20012", "20013", "20014");
+        assertThat(pacientesGuardados("910006")).as("dos sesiones, una sola ficha").isEqualTo(1);
+        assertThat(pacientesGuardados("910007")).isEqualTo(1);
+        var completo = local.queryForMap("""
+                SELECT nro_historia, nombres, iniciales, fecha_nac, sexo, apoderado_nombre, apoderado_relacion,
+                       apoderado_telefono, cobertura, colegio
+                FROM tea_paciente WHERE id = '910007'""");
+        assertThat(completo).containsEntry("nro_historia", "5007")
+                .containsEntry("nombres", "ROMERO CASTRO, BENJAMIN")
+                .containsEntry("iniciales", "BR")
+                .containsEntry("sexo", "M")
+                .containsEntry("apoderado_nombre", "ROMERO NAVARRO, LUCIA")
+                .containsEntry("apoderado_telefono", "900 000 004")   // celular antes que teléfono fijo
+                .containsEntry("cobertura", "PARTICULAR")             // negociación de la receta del tratamiento
+                .containsEntry("apoderado_relacion", null)            // el parentesco no se copia (catálogo sin confirmar)
+                .containsEntry("colegio", null);
+        assertThat(completo.get("fecha_nac").toString()).isEqualTo("2021-03-18");
+        // 910006 llega incompleto desde la clínica: sin fecha de nacimiento, sexo desconocido, apoderado sin teléfono.
+        var incompleto = local.queryForMap(
+                "SELECT nro_historia, nombres, fecha_nac, sexo, apoderado_nombre, apoderado_telefono FROM tea_paciente WHERE id = '910006'");
+        assertThat(incompleto).containsEntry("nro_historia", "5006").containsEntry("nombres", "BUSTAMANTE QUIROZ, ABIGAIL")
+                .containsEntry("fecha_nac", null).containsEntry("sexo", null)
+                .containsEntry("apoderado_nombre", "QUIROZ MEZA, CLAUDIA").containsEntry("apoderado_telefono", null);
+        var profesional = local.queryForMap(
+                "SELECT nombres, iniciales, especialidad_id, colegio, nro_colegiatura FROM tea_profesional WHERE id = '900007'");
+        assertThat(profesional).containsEntry("nombres", "ESPINOZA, FIORELLA").containsEntry("iniciales", "FE")
+                .containsEntry("especialidad_id", "TO").containsEntry("colegio", "CTMP")
+                .containsEntry("nro_colegiatura", null);
+
+        // Ver la agenda otra vez no duplica nada, y la clínica no se toca.
+        get("/api/v1/agenda?fecha=2026-12-03", token);
+        assertThat(pacientesGuardados("910006")).isEqualTo(1);
+        assertThat(clinica.queryForObject("SELECT count(*) FROM sch_clinica.tbl_persona", Integer.class)).isEqualTo(personasAntes);
+    }
+
+    @Test
+    void lasFichasCopiadasSeVenIgualQueDesdeLaClinicaYPermitenAbrirElCiclo() {
+        String token = tokenDe("fespinoza");
+        get("/api/v1/agenda?fecha=2026-12-03", token);
+
+        JsonNode p = get("/api/v1/pacientes/910006", token).getBody();
+
+        assertThat(p.get("fullName").asText()).isEqualTo("BUSTAMANTE QUIROZ, ABIGAIL");
+        assertThat(p.get("historyNumber").asText()).isEqualTo("5006");
+        assertThat(p.get("initials").asText()).isEqualTo("AB");
+        assertThat(p.get("birthDate").isNull()).as("la clínica no informa la fecha de nacimiento").isTrue();
+        assertThat(p.get("sex").isNull()).as("el código 'X' no es reconocible").isTrue();
+        assertThat(p.at("/guardian/name").asText()).isEqualTo("QUIROZ MEZA, CLAUDIA");
+        assertThat(p.at("/guardian/phone").isNull()).isTrue();
+        assertThat(get("/api/v1/pacientes/910006/ciclos?especialidad=TO", token).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(post("/api/v1/pacientes/910006/ciclos", token, Map.of("specialtyId", "TO")).getStatusCode())
+                .isEqualTo(HttpStatus.CREATED);
+        assertThat(get("/api/v1/pacientes/910006/ciclos?especialidad=TO", token).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void unaAgendaSinSesionesNoCopiaNada() {
+        Integer pacientesAntes = local.queryForObject("SELECT count(*) FROM tea_paciente", Integer.class);
+
+        // dhuerta no tiene sesiones el 2026-12-03: las de fespinoza no son suyas.
+        JsonNode agenda = get("/api/v1/agenda?fecha=2026-12-03", tokenDe("dhuerta")).getBody();
+
+        assertThat(agenda).isEmpty();
+        assertThat(local.queryForObject("SELECT count(*) FROM tea_paciente", Integer.class)).isEqualTo(pacientesAntes);
+    }
+
+    // ------------------------------------------------------------------ respaldo: paciente que no está en ninguna agenda
+
+    @Test
+    void unPacienteFueraDeLaAgendaSeMuestraDesdeLaClinicaSinGuardarlo() {
+        JsonNode p = get("/api/v1/pacientes/910009", tokenDe("fespinoza")).getBody();
+
+        assertThat(p.get("fullName").asText()).isEqualTo("PACHECO SOLIS, MIA");
+        assertThat(p.get("historyNumber").asText()).isEqualTo("5009");
+        assertThat(p.get("sex").asText()).isEqualTo("F");
+        assertThat(p.get("diagnoses")).isEmpty();
+        assertThat(pacientesGuardados("910009")).as("mirar no guarda nada").isZero();
+    }
+
+    @Test
+    void sinFichaNoHayCiclosNiNotasNiVista360YNoSeEscribeNada() {
+        String token = tokenDe("fespinoza");
+
+        assertThat(get("/api/v1/pacientes/910009/ciclos?especialidad=TO", token).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/api/v1/pacientes/910009/notas", token).getBody()).isEmpty();
+        assertThat(get("/api/v1/pacientes/910009/vista-360", token).getBody()).isEmpty();
+        assertThat(pacientesGuardados("910009")).isZero();
+    }
+
+    @Test
+    void noSePuedePublicarUnaNotaAntesDeCrearLaFicha() {
+        ResponseEntity<JsonNode> r = post("/api/v1/pacientes/910009/notas", tokenDe("fespinoza"), Map.of("text", "Nota de prueba"));
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(r.getBody().get("detail").asText()).contains("aún no tiene ficha");
+        assertThat(pacientesGuardados("910009")).isZero();
+    }
+
+    @Test
+    void siLaFichaSeRechazaNoQuedaElPacienteGuardado() {
+        // hcornejo es de Terapia de Lenguaje: no puede abrir un ciclo de TO.
+        ResponseEntity<JsonNode> r = post("/api/v1/pacientes/910009/ciclos", tokenDe("hcornejo"), Map.of("specialtyId", "TO"));
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(pacientesGuardados("910009")).isZero();
+    }
+
+    @Test
+    void alAbrirElPrimerCicloDeUnPacienteFueraDeLaAgendaSeGuardaSuFicha() {
+        String token = tokenDe("fespinoza");
+        assertThat(pacientesGuardados("910008")).isZero();
+
+        ResponseEntity<JsonNode> creado = post("/api/v1/pacientes/910008/ciclos", token, Map.of("specialtyId", "TO"));
+
+        assertThat(creado.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        var paciente = local.queryForMap(
+                "SELECT nro_historia, nombres, sexo, apoderado_nombre, cobertura, fecha_nac FROM tea_paciente WHERE id = '910008'");
+        assertThat(paciente).containsEntry("nro_historia", "5008").containsEntry("nombres", "MEDINA ALVA, JOAQUIN")
+                .containsEntry("sexo", "M").containsEntry("apoderado_nombre", null).containsEntry("cobertura", null);
+        assertThat(paciente.get("fecha_nac").toString()).isEqualTo("2020-07-07");
+        assertThat(local.queryForObject("SELECT count(*) FROM tea_profesional WHERE id = '900007'", Integer.class)).isEqualTo(1);
+        assertThat(get("/api/v1/pacientes/910008/ciclos?especialidad=TO", token).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void unPacienteFueraDelProgramaOInexistenteNoSePuedeVerNiGuardar() {
+        String token = tokenDe("dhuerta");
+
+        // 910004 existe en la clínica pero solo tiene tratamientos de otra especialidad (100).
+        assertThat(get("/api/v1/pacientes/910004", token).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(post("/api/v1/pacientes/910004/ciclos", token, Map.of("specialtyId", "TO")).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/api/v1/pacientes/999999", token).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/api/v1/pacientes/abc", token).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(pacientesGuardados("910004")).isZero();
+    }
+
+    // ------------------------------------------------------------------ solo lectura
+
+    @Test
+    void laConexionDeLaClinicaRechazaCualquierEscritura() {
+        var jdbc = clinicaDb.jdbc().getJdbcOperations();
+        Integer antes = jdbc.queryForObject("SELECT count(*) FROM sch_clinica.tbl_usuario", Integer.class);
+
+        assertThat(jdbc.queryForObject("SHOW transaction_read_only", String.class)).isEqualTo("on");
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM sch_clinica.tbl_usuario"))
+                .hasMessageContaining("read-only");
+        assertThatThrownBy(() -> jdbc.update(
+                "INSERT INTO sch_clinica.tbl_persona (persona_cod, persona_nmb1) VALUES (999999, 'X')"))
+                .hasMessageContaining("read-only");
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sch_clinica.tbl_usuario", Integer.class)).isEqualTo(antes);
+    }
+
+    // ------------------------------------------------------------------ utilidades
+
+    private ResponseEntity<JsonNode> login(String usuario, String clave) {
+        return rest.postForEntity("/api/v1/auth/login", Map.of("usuario", usuario, "clave", clave), JsonNode.class);
+    }
+
+    private String tokenDe(String usuario) {
+        return login(usuario, CLAVE).getBody().get("token").asText();
+    }
+
+    /** Filas de {@code tea_paciente} con ese id (la ficha del módulo, no el paciente de la clínica). */
+    private int pacientesGuardados(String id) {
+        return local.queryForObject("SELECT count(*) FROM tea_paciente WHERE id = ?", Integer.class, id);
+    }
+
+    /** Ids de las citas (solo el nivel superior: los pacientes anidados también tienen un campo "id"). */
+    private static java.util.List<String> idsDeCitas(JsonNode citas) {
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        citas.forEach(c -> ids.add(c.get("id").asText()));
+        return ids;
+    }
+
+    private ResponseEntity<JsonNode> post(String url, String token, Object cuerpo) {
+        HttpHeaders cabeceras = new HttpHeaders();
+        cabeceras.setBearerAuth(token);
+        return rest.exchange(url, HttpMethod.POST, new HttpEntity<>(cuerpo, cabeceras), JsonNode.class);
+    }
+
+    private ResponseEntity<JsonNode> get(String url, String token) {
+        HttpHeaders cabeceras = new HttpHeaders();
+        cabeceras.setBearerAuth(token);
+        return rest.exchange(url, HttpMethod.GET, new HttpEntity<>(cabeceras), JsonNode.class);
+    }
+}

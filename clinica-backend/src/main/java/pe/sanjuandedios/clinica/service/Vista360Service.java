@@ -2,7 +2,9 @@ package pe.sanjuandedios.clinica.service;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +32,7 @@ import pe.sanjuandedios.clinica.web.error.RecursoNoEncontradoException;
 public class Vista360Service {
 
     private final PacienteRepository pacienteRepository;
+    private final OrigenFicha origenFicha;
     private final CicloRepository cicloRepository;
     private final SesionRepository sesionRepository;
     private final ProgresoService progresoService;
@@ -37,18 +40,29 @@ public class Vista360Service {
     @Transactional(readOnly = true)
     public List<Vista360DTO> obtener(String pacienteId, UsuarioAutenticado usuario) {
         if (!pacienteRepository.existsById(pacienteId)) {
+            if (origenFicha.pacienteSinFicha(pacienteId).isPresent()) {
+                return List.of();   // paciente de la clínica sin ficha: aún no tiene ciclos en ninguna especialidad
+            }
             throw new RecursoNoEncontradoException("Paciente", pacienteId);
         }
         String propia = usuario.getEspecialidadId();
-        return cicloRepository.findByPacienteIdAndEstado(pacienteId, EstadoCiclo.ABIERTO).stream()
+        List<Ciclo> ciclos = cicloRepository.findByPacienteIdAndEstado(pacienteId, EstadoCiclo.ABIERTO).stream()
                 .filter(c -> propia == null || !propia.equalsIgnoreCase(c.getEspecialidad().getId()))
                 .sorted(Comparator.comparingInt(c -> c.getEspecialidad().getOrden()))
-                .map(this::resumir)
+                .toList();
+        if (ciclos.isEmpty()) {
+            return List.of();
+        }
+        // Las sesiones de todos los ciclos en una sola consulta (antes, una por ciclo).
+        Map<String, List<Sesion>> sesionesPorCiclo = sesionRepository
+                .findByCicloIdInOrderByNumeroAsc(ciclos.stream().map(Ciclo::getId).toList()).stream()
+                .collect(Collectors.groupingBy(s -> s.getCiclo().getId()));
+        return ciclos.stream()
+                .map(c -> resumir(c, sesionesPorCiclo.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
-    private Vista360DTO resumir(Ciclo ciclo) {
-        List<Sesion> sesiones = sesionRepository.findByCicloIdOrderByNumeroAsc(ciclo.getId());
+    private Vista360DTO resumir(Ciclo ciclo, List<Sesion> sesiones) {
         List<SesionRegistrada> dominio = SesionesDominio.aDominio(sesiones);
         Sesion ultima = sesiones.isEmpty() ? null : sesiones.get(sesiones.size() - 1);
 

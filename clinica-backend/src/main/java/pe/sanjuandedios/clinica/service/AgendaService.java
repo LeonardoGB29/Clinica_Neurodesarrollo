@@ -7,6 +7,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.sanjuandedios.clinica.config.ClinicaDeshabilitada;
 import pe.sanjuandedios.clinica.dto.CitaDTO;
 import pe.sanjuandedios.clinica.dto.DiaAgendaDTO;
 import pe.sanjuandedios.clinica.mapper.CitaMapper;
@@ -15,12 +16,13 @@ import pe.sanjuandedios.clinica.repository.DiaAgendaProjection;
 import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
 
 /**
- * Agenda de citas. Los profesionales ven solo sus citas; coordinación y sistemas
+ * Modo local: agenda de citas desde las tablas propias. Los profesionales ven solo sus citas; coordinación y sistemas
  * (cuentas sin profesional asociado) ven las de todo el centro.
  */
 @Service
+@ClinicaDeshabilitada
 @RequiredArgsConstructor
-public class AgendaService {
+public class AgendaService implements Agenda {
 
     private final CitaRepository citaRepository;
     private final CitaMapper citaMapper;
@@ -33,6 +35,7 @@ public class AgendaService {
     }
 
     /** Citas del día indicado (hoy si {@code fecha} es nulo), ordenadas por hora. */
+    @Override
     @Transactional(readOnly = true)
     public List<CitaDTO> citasDelDia(LocalDate fecha, UsuarioAutenticado usuario) {
         LocalDate dia = fecha != null ? fecha : hoy();
@@ -43,6 +46,7 @@ public class AgendaService {
     }
 
     /** Cantidad de citas por día del mes indicado (el actual si {@code mes} es nulo); solo días con citas. */
+    @Override
     @Transactional(readOnly = true)
     public List<DiaAgendaDTO> resumenDelMes(YearMonth mes, UsuarioAutenticado usuario) {
         YearMonth objetivo = mes != null ? mes : YearMonth.from(hoy());

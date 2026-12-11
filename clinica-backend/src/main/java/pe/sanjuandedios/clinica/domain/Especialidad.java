@@ -12,7 +12,7 @@ import lombok.Setter;
 
 /** Especialidad del centro (TO, TL, TF, PS) con su colegio profesional y color en la UI. */
 @Entity
-@Table(name = "especialidad")
+@Table(name = "tea_especialidad")
 @Getter
 @Setter
 @NoArgsConstructor

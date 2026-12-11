@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -70,6 +72,7 @@ public class CicloService {
 
     private final CicloRepository cicloRepository;
     private final PacienteRepository pacienteRepository;
+    private final OrigenFicha origenFicha;
     private final EspecialidadRepository especialidadRepository;
     private final ProfesionalRepository profesionalRepository;
     private final BancoObjetivoRepository bancoObjetivoRepository;
@@ -89,6 +92,11 @@ public class CicloService {
     @Transactional(readOnly = true)
     public CicloDTO obtenerActivo(String pacienteId, String especialidadId) {
         if (!pacienteRepository.existsById(pacienteId)) {
+            // Un paciente de la clínica sin ficha no tiene ciclos: el frontend recibe el mismo 404 que "sin ciclo abierto".
+            if (origenFicha.pacienteSinFicha(pacienteId).isPresent()) {
+                throw new RecursoNoEncontradoException("El paciente %s no tiene un ciclo abierto de la especialidad %s."
+                        .formatted(pacienteId, BancoObjetivoService.normalizarEspecialidad(especialidadId)));
+            }
             throw new RecursoNoEncontradoException("Paciente", pacienteId);
         }
         String esp = BancoObjetivoService.normalizarEspecialidad(especialidadId);
@@ -129,8 +137,10 @@ public class CicloService {
     /** Abre un nuevo ciclo de 12 sesiones. Solo puede haber un ciclo abierto por paciente y especialidad. */
     @Transactional
     public CicloDTO crear(String pacienteId, CrearCicloRequest request, UsuarioAutenticado usuario) {
+        // Crear la ficha: si el paciente es de la clínica y aún no está en tea_paciente, se guarda ahora. Va en esta misma
+        // transacción: si más abajo falla (sin permiso, ciclo ya abierto…) no queda ninguna fila.
         Paciente paciente = pacienteRepository.findById(pacienteId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Paciente", pacienteId));
+                .orElseGet(() -> origenFicha.crearFichaDePaciente(pacienteId));
         String esp = BancoObjetivoService.normalizarEspecialidad(request.specialtyId());
         Especialidad especialidad = especialidadRepository.findById(esp)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Especialidad", esp));
@@ -299,67 +309,33 @@ public class CicloService {
                     .formatted(numero, request.number()));
         }
 
-        Map<String, ObjetivoCiclo> activos = objetivoCicloRepository.findByCicloIdAndActivoTrueOrderByOrdenAsc(cicloId)
-                .stream()
-                .collect(Collectors.toMap(ObjetivoCiclo::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
-        if (activos.isEmpty()) {
+        Map<String, ObjetivoCiclo> objetivos = indexarPorId(
+                objetivoCicloRepository.findByCicloIdAndActivoTrueOrderByOrdenAsc(cicloId), ObjetivoCiclo::getId);
+        if (objetivos.isEmpty()) {
             throw new ReglaNegocioException("El ciclo no tiene objetivos activos; activa al menos uno antes de registrar la sesión.");
         }
-        List<String> desconocidos = request.evaluations().keySet().stream()
-                .filter(id -> !activos.containsKey(id))
-                .toList();
-        if (!desconocidos.isEmpty()) {
-            throw new ValidacionException("Las evaluaciones referencian objetivos que no están activos en el ciclo: "
-                    + String.join(", ", desconocidos));
-        }
-        request.evaluations().forEach((id, ev) -> {
-            if (ev.hits() > ev.total()) {
-                throw new ValidacionException("Objetivo %s: los aciertos (%d) no pueden superar los intentos (%d)."
-                        .formatted(id, ev.hits(), ev.total()));
-            }
-        });
+        validarEvaluaciones(request.evaluations(), objetivos.keySet(), "Objetivo", "objetivos que no están activos");
 
         Map<String, EvaluacionRequest> evaluacionesPaso =
                 request.stepEvaluations() != null ? request.stepEvaluations() : Map.of();
         Map<String, PasoObjetivo> pasos = evaluacionesPaso.isEmpty() ? Map.of()
-                : pasoObjetivoRepository.findActivosDelCiclo(cicloId).stream()
-                        .collect(Collectors.toMap(PasoObjetivo::getId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
-        List<String> pasosDesconocidos = evaluacionesPaso.keySet().stream()
-                .filter(id -> !pasos.containsKey(id))
-                .toList();
-        if (!pasosDesconocidos.isEmpty()) {
-            throw new ValidacionException("Las evaluaciones referencian pasos que no están vigentes en el ciclo: "
-                    + String.join(", ", pasosDesconocidos));
-        }
-        evaluacionesPaso.forEach((id, ev) -> {
-            if (ev.hits() > ev.total()) {
-                throw new ValidacionException("Paso %s: los aciertos (%d) no pueden superar los intentos (%d)."
-                        .formatted(id, ev.hits(), ev.total()));
-            }
-        });
+                : indexarPorId(pasoObjetivoRepository.findActivosDelCiclo(cicloId), PasoObjetivo::getId);
+        validarEvaluaciones(evaluacionesPaso, pasos.keySet(), "Paso", "pasos que no están vigentes");
 
-        Profesional profesional = resolverProfesional(null, usuario, ciclo);
         Sesion sesion = Sesion.builder()
                 .ciclo(ciclo)
                 .numero(numero)
                 .fecha(request.date() != null ? request.date() : LocalDate.now())
-                .profesional(profesional)
+                .profesional(resolverProfesional(null, usuario, ciclo))
                 .actividad(request.activity().trim())
                 .logro(request.achievement().trim())
                 .observaciones(limpiar(request.observations()))
                 .build();
-        activos.forEach((id, objetivo) -> {
-            EvaluacionRequest ev = request.evaluations().get(id);
-            if (ev != null) {
-                sesion.agregarEvaluacion(objetivo, ev.hits(), ev.total());
-            }
-        });
-        pasos.forEach((id, paso) -> {
-            EvaluacionRequest ev = evaluacionesPaso.get(id);
-            if (ev != null) {
-                sesion.agregarEvaluacionPaso(paso, ev.hits(), ev.total());
-            }
-        });
+        // Se recorren los objetivos y pasos del ciclo (no el request) para guardar las evaluaciones en su orden.
+        objetivos.forEach((id, objetivo) -> conEvaluacion(request.evaluations(), id,
+                ev -> sesion.agregarEvaluacion(objetivo, ev.hits(), ev.total())));
+        pasos.forEach((id, paso) -> conEvaluacion(evaluacionesPaso, id,
+                ev -> sesion.agregarEvaluacionPaso(paso, ev.hits(), ev.total())));
         Sesion guardada = sesionRepository.save(sesion);
 
         ciclo.setSesionActual(numero + 1);
@@ -395,6 +371,43 @@ public class CicloService {
         return objetivo;
     }
 
+    /**
+     * Cada evaluación debe referirse a un id válido del ciclo y tener aciertos ≤ intentos.
+     *
+     * @param tipo        "Objetivo" o "Paso", para el mensaje de error de cada evaluación
+     * @param descripcion qué son los ids no reconocidos, para el mensaje de error
+     */
+    private static void validarEvaluaciones(Map<String, EvaluacionRequest> evaluaciones, Set<String> idsValidos,
+                                            String tipo, String descripcion) {
+        List<String> desconocidos = evaluaciones.keySet().stream()
+                .filter(id -> !idsValidos.contains(id))
+                .toList();
+        if (!desconocidos.isEmpty()) {
+            throw new ValidacionException("Las evaluaciones referencian %s en el ciclo: %s"
+                    .formatted(descripcion, String.join(", ", desconocidos)));
+        }
+        evaluaciones.forEach((id, ev) -> {
+            if (ev.hits() > ev.total()) {
+                throw new ValidacionException("%s %s: los aciertos (%d) no pueden superar los intentos (%d)."
+                        .formatted(tipo, id, ev.hits(), ev.total()));
+            }
+        });
+    }
+
+    private static void conEvaluacion(Map<String, EvaluacionRequest> evaluaciones, String id,
+                                      Consumer<EvaluacionRequest> accion) {
+        EvaluacionRequest evaluacion = evaluaciones.get(id);
+        if (evaluacion != null) {
+            accion.accept(evaluacion);
+        }
+    }
+
+    /** Mapa id → elemento que conserva el orden de la lista. */
+    private static <T> Map<String, T> indexarPorId(List<T> elementos, Function<T, String> id) {
+        return elementos.stream()
+                .collect(Collectors.toMap(id, Function.identity(), (a, b) -> a, LinkedHashMap::new));
+    }
+
     private PasoObjetivo cargarPasoActivo(String objetivoId, String pasoId) {
         PasoObjetivo paso = pasoObjetivoRepository.findByIdAndObjetivoCicloId(pasoId, objetivoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Paso del objetivo", pasoId));
@@ -409,7 +422,7 @@ public class CicloService {
     }
 
     private static String textoPaso(PasoRequest request) {
-        String texto = request.text() == null ? "" : request.text().trim().replaceAll("\\s+", " ");
+        String texto = Textos.normalizarEspacios(request.text());
         if (texto.isEmpty()) {
             throw new ValidacionException("Describe el paso.");
         }
@@ -427,8 +440,9 @@ public class CicloService {
     /** Profesional que firma la operación: el del usuario; si no tiene (coordinación), el indicado o el responsable del ciclo. */
     private Profesional resolverProfesional(String profesionalId, UsuarioAutenticado usuario, Ciclo ciclo) {
         if (usuario.tieneProfesional()) {
+            // En modo clínica el profesional se guarda en tea_profesional la primera vez que firma un registro.
             return profesionalRepository.findById(usuario.getProfesionalId())
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Profesional", usuario.getProfesionalId()));
+                    .orElseGet(() -> origenFicha.crearProfesional(usuario));
         }
         if (profesionalId != null && !profesionalId.isBlank()) {
             return profesionalRepository.findById(profesionalId)
@@ -465,7 +479,9 @@ public class CicloService {
         Map<String, ResultadoGas> finales = resultadoGasRepository.findByObjetivoCicloCicloId(ciclo.getId()).stream()
                 .collect(Collectors.toMap(r -> r.getObjetivoCiclo().getId(), Function.identity()));
 
-        List<ProgresoObjetivoDTO> objetivos = objetivoCicloRepository.findByCicloIdAndActivoTrueOrderByOrdenAsc(ciclo.getId())
+        // Precondición: el ciclo viene de cargar() (findDetalladoById), que trae los objetivos con su entity graph; así no
+        // hace falta otra consulta. Quien llame con un ciclo sin objetivos cargados debe usar el repositorio.
+        List<ProgresoObjetivoDTO> objetivos = ciclo.getObjetivosActivos()
                 .stream()
                 .map(o -> {
                     Integer ultimo = progresoService.ultimoPuntaje(sesiones, o.getId());

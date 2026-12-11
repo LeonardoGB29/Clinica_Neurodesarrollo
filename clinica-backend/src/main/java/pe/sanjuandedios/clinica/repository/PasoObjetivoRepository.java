@@ -18,6 +18,6 @@ public interface PasoObjetivoRepository extends JpaRepository<PasoObjetivo, Stri
     List<PasoObjetivo> findActivosDelCiclo(String cicloId);
 
     /** Correlativo para generar ids legibles de pasos (ej. "paso-101"). */
-    @Query(value = "SELECT nextval('paso_objetivo_seq')", nativeQuery = true)
+    @Query(value = "SELECT nextval('tea_paso_objetivo_seq')", nativeQuery = true)
     long siguienteSecuencia();
 }

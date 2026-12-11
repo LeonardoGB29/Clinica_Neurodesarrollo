@@ -20,7 +20,7 @@ import org.hibernate.annotations.Immutable;
  * de modo que el historial no cambia si el paso se edita después.
  */
 @Entity
-@Table(name = "evaluacion_paso")
+@Table(name = "tea_evaluacion_paso")
 @Immutable
 @Getter
 @NoArgsConstructor

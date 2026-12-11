@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pe.sanjuandedios.clinica.dto.CitaDTO;
 import pe.sanjuandedios.clinica.dto.DiaAgendaDTO;
 import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
-import pe.sanjuandedios.clinica.service.AgendaService;
+import pe.sanjuandedios.clinica.service.Agenda;
 
 @RestController
 @RequestMapping("/api/v1/agenda")
@@ -24,7 +24,7 @@ import pe.sanjuandedios.clinica.service.AgendaService;
 @Tag(name = "Agenda", description = "Citas del día y resumen mensual para la pantalla de agenda")
 public class AgendaController {
 
-    private final AgendaService agendaService;
+    private final Agenda agendaService;
 
     @GetMapping
     @Operation(summary = "Pacientes citados en un día",

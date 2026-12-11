@@ -58,7 +58,7 @@ public class BancoObjetivoService {
         Especialidad especialidad = especialidadRepository.findById(esp)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Especialidad", esp));
 
-        String texto = request.text().trim().replaceAll("\\s+", " ");
+        String texto = Textos.normalizarEspacios(request.text());
         Optional<BancoObjetivo> existente = bancoObjetivoRepository.findByEspecialidadIdAndTextoIgnoreCase(esp, texto);
         List<String> pasos = limpiarPasos(request.steps());
         if (existente.isPresent()) {
@@ -91,7 +91,7 @@ public class BancoObjetivoService {
         }
         List<String> limpios = new ArrayList<>();
         for (String paso : pasos) {
-            String limpio = paso == null ? "" : paso.trim().replaceAll("\\s+", " ");
+            String limpio = Textos.normalizarEspacios(paso);
             if (!limpio.isEmpty() && limpios.stream().noneMatch(p -> p.equalsIgnoreCase(limpio))) {
                 limpios.add(limpio);
             }

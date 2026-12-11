@@ -6,13 +6,15 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import pe.sanjuandedios.clinica.config.ClinicaDeshabilitada;
 import pe.sanjuandedios.clinica.domain.Profesional;
 import pe.sanjuandedios.clinica.domain.Usuario;
 import pe.sanjuandedios.clinica.repository.ProfesionalRepository;
 import pe.sanjuandedios.clinica.repository.UsuarioRepository;
 
-/** Carga el usuario desde la tabla {@code usuario} y lo enlaza con su profesional (si existe). */
+/** Modo local: carga el usuario desde la tabla {@code usuario} y lo enlaza con su profesional (si existe). */
 @Service
+@ClinicaDeshabilitada
 @RequiredArgsConstructor
 public class UsuarioDetailsService implements UserDetailsService {
 

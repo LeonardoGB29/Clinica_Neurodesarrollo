@@ -21,7 +21,7 @@ import org.hibernate.annotations.CreationTimestamp;
  * para conservar sus evaluaciones.
  */
 @Entity
-@Table(name = "paso_objetivo")
+@Table(name = "tea_paso_objetivo")
 @Getter
 @Setter
 @NoArgsConstructor

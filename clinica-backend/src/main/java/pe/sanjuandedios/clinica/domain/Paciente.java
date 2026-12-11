@@ -19,7 +19,7 @@ import org.hibernate.type.SqlTypes;
 
 /** Paciente del Centro de Neurodesarrollo. */
 @Entity
-@Table(name = "paciente")
+@Table(name = "tea_paciente")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -40,11 +40,11 @@ public class Paciente {
     @Column(nullable = false, length = 4)
     private String iniciales;
 
-    @Column(name = "fecha_nac", nullable = false)
+    @Column(name = "fecha_nac")   // puede faltar en la clínica
     private LocalDate fechaNac;
 
-    /** "M" o "F". */
-    @Column(nullable = false, length = 1)
+    /** "M" o "F"; null si la clínica no lo informa. */
+    @Column(length = 1)
     private String sexo;
 
     /** Diagnósticos con código CIE-11, almacenados como arreglo nativo de PostgreSQL (text[]). */

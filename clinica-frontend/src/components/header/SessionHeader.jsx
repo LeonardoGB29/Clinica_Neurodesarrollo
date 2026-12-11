@@ -2,7 +2,8 @@ import { CalendarCheck, CalendarPlus, FileDown, GraduationCap, Phone, Save, Shie
 import Avatar from "../ui/Avatar";
 import Badge from "../ui/Badge";
 import Button from "../ui/Button";
-import { ageFromBirthDate, formatDate } from "../../utils/dates";
+import { formatDate } from "../../utils/dates";
+import { guardianSummary, patientSummary } from "../../utils/patient";
 
 /** Indicador de las 12 sesiones del ciclo (hechas / actual / pendientes). */
 function SessionStepper({ total, current, closed }) {
@@ -35,7 +36,6 @@ export default function SessionHeader({
   onSave,
   onOpenNextCycle,
 }) {
-  const age = ageFromBirthDate(patient.birthDate);
   const sessionLabel = cycleClosed
     ? `Ciclo completado`
     : `Sesión ${cycle.currentSession} de ${cycle.totalSessions}`;
@@ -51,10 +51,7 @@ export default function SessionHeader({
             <Avatar initials={patient.initials} size="xl" tone="soft" />
             <div className="min-w-0">
               <h1 className="text-xl font-bold leading-tight text-navy">{patient.fullName}</h1>
-              <p className="mt-1 text-sm text-slate-500">
-                {patient.historyNumber} · {age} años · {patient.sex === "M" ? "Masculino" : "Femenino"} · Nac.{" "}
-                {formatDate(patient.birthDate)}
-              </p>
+              <p className="mt-1 text-sm text-slate-500">{patientSummary(patient)}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {patient.diagnoses.map((d) => (
                   <Badge key={d} tone="navy">
@@ -63,18 +60,24 @@ export default function SessionHeader({
                 ))}
               </div>
               <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <Phone size={13} className="shrink-0 text-primary-500" />
-                  {patient.guardian.name} ({patient.guardian.relation}) · {patient.guardian.phone}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck size={13} className="shrink-0 text-primary-500" />
-                  {patient.coverage}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <GraduationCap size={13} className="shrink-0 text-primary-500" />
-                  {patient.school}
-                </span>
+                {guardianSummary(patient.guardian) && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Phone size={13} className="shrink-0 text-primary-500" />
+                    {guardianSummary(patient.guardian)}
+                  </span>
+                )}
+                {patient.coverage && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <ShieldCheck size={13} className="shrink-0 text-primary-500" />
+                    {patient.coverage}
+                  </span>
+                )}
+                {patient.school && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <GraduationCap size={13} className="shrink-0 text-primary-500" />
+                    {patient.school}
+                  </span>
+                )}
               </div>
             </div>
           </div>

@@ -16,8 +16,9 @@ services:
       POSTGRES_USER: clinica
       POSTGRES_PASSWORD: clinica
     ports:
-      # Puerto en el host (5433 por defecto para no chocar con otras instancias de PostgreSQL en 5432).
-      - "${CLINICA_DB_PORT:-5433}:5432"
+      # Puerto en el host de la BD LOCAL (5433 por defecto, para no chocar con otro PostgreSQL en 5432).
+      # No usar CLINICA_DB_PORT: ese nombre es el de la BD real de la clínica (ver .env).
+      - "${LOCAL_DB_PORT:-5433}:5432"
     volumes:
       - clinica-pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -39,8 +40,81 @@ services:
       DB_PASSWORD: clinica
       APP_JWT_SECRET: cambiar-este-secreto-en-produccion-por-uno-aleatorio-de-32-bytes
       APP_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      # Fuente de datos: false = tablas tea_* locales (usuarios semilla); true = login y agenda desde la BD de la clínica
+      # (solo lectura). Los CLINICA_DB_* se toman del .env de esta carpeta; la clave nunca se escribe aquí.
+      APP_CLINICA_ENABLED: ${APP_CLINICA_ENABLED:-false}
+      CLINICA_DB_HOST: ${CLINICA_DB_HOST:-}
+      CLINICA_DB_PORT: ${CLINICA_DB_PORT:-5433}
+      CLINICA_DB_NAME: ${CLINICA_DB_NAME:-}
+      CLINICA_DB_USER: ${CLINICA_DB_USER:-}
+      CLINICA_DB_PASSWORD: ${CLINICA_DB_PASSWORD:-}
+    ports:
+      - "8080:8080"
+
+  # --------------------------------------------------------------------------
+  #  RÉPLICA LOCAL de la BD de la clínica + API conectada a ella (perfil "sim").
+  #      docker compose --profile sim up -d --build      ->  API en http://localhost:8080
+  #  Es independiente del perfil "full" (ambos usan el puerto 8080: levantar solo uno).
+  #  Los valores van fijos a propósito: esta API NUNCA lee el .env, así que no puede
+  #  llegar a la BD real aunque el .env apunte a ella.
+  # --------------------------------------------------------------------------
+  clinica-sim:
+    image: postgres:16-alpine
+    container_name: clinica-sim
+    profiles: ["sim"]
+    environment:
+      POSTGRES_DB: dbclinica_sim
+      POSTGRES_USER: clinica_sim      # superusuario: la solo lectura la fuerza la API
+      POSTGRES_PASSWORD: sim
+      TZ: America/Lima                 # igual que el servidor real: "hoy" de la réplica = hoy en Lima
+    ports:
+      - "${SIM_DB_PORT:-5434}:5432"
+    volumes:
+      # Los mismos DDL y datos ficticios que usan las pruebas automáticas (una sola fuente), más sesiones de hoy.
+      # Se cargan solo al crear el volumen. Para recargarlos (SIN tocar la BD local, ojo con `down -v`):
+      #   docker compose --profile sim rm -sf clinica-sim api-sim && docker volume rm clinica-backend_clinica-sim-pgdata
+      - ./src/test/resources/clinica/sch_clinica_esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
+      - ./src/test/resources/clinica/sch_clinica_datos.sql:/docker-entrypoint-initdb.d/03-datos.sql:ro
+      - ./docker/clinica-sim/02-ip-temporal.sql:/docker-entrypoint-initdb.d/02-ip-temporal.sql:ro
+      - ./docker/clinica-sim/04-agenda-hoy.sql:/docker-entrypoint-initdb.d/04-agenda-hoy.sql:ro
+      - ./docker/clinica-sim/05-restaurar-ip.sql:/docker-entrypoint-initdb.d/05-restaurar-ip.sql:ro
+      - clinica-sim-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clinica_sim -d dbclinica_sim"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api-sim:
+    build: .
+    container_name: clinica-api-sim
+    profiles: ["sim"]
+    depends_on:
+      db:
+        condition: service_healthy
+      clinica-sim:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/clinica
+      DB_USER: clinica
+      DB_PASSWORD: clinica
+      APP_JWT_SECRET: cambiar-este-secreto-en-produccion-por-uno-aleatorio-de-32-bytes
+      APP_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      TZ: America/Lima
+      APP_CLINICA_ENABLED: "true"
+      CLINICA_DB_HOST: clinica-sim
+      CLINICA_DB_PORT: "5432"
+      CLINICA_DB_NAME: dbclinica_sim
+      CLINICA_DB_USER: clinica_sim
+      CLINICA_DB_PASSWORD: sim
+      # Datos ficticios del módulo (pacientes, profesionales y ciclos tea_*) con los mismos códigos que la réplica de la clínica.
+      # Es la misma carpeta que usan las pruebas; se monta solo aquí, nunca viaja en el jar.
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration,filesystem:/app/sim-migrations
+    volumes:
+      - ./src/test/resources/clinica/flyway-sim:/app/sim-migrations:ro
     ports:
       - "8080:8080"
 
 volumes:
   clinica-pgdata:
+  clinica-sim-pgdata:

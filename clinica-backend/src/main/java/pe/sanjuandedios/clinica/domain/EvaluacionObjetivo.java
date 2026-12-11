@@ -17,7 +17,7 @@ import org.hibernate.annotations.Immutable;
 
 /** Evaluación de un objetivo en una sesión: % de éxito = aciertos / intentos (ej. 3 de 10 = 30 %). */
 @Entity
-@Table(name = "evaluacion_objetivo")
+@Table(name = "tea_evaluacion_objetivo")
 @Immutable
 @Getter
 @NoArgsConstructor
