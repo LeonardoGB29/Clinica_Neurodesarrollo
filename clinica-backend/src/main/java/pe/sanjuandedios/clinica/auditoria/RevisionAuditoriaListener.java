@@ -13,9 +13,9 @@ import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
  * Completa cada revisión con el usuario autenticado y la IP de la petición HTTP en curso.
  * Si el cambio no viene de una petición (p. ej. un proceso interno), esos campos quedan vacíos.
  *
- * <p>La IP es {@code request.getRemoteAddr()}: con {@code server.forward-headers-strategy=native} Tomcat ya la
- * resuelve desde {@code X-Forwarded-For} solo cuando la petición llega desde un proxy de red interna (Nginx del
- * frontend), así que un cliente externo no puede falsearla enviando esa cabecera.
+ * <p>La IP es {@code request.getRemoteAddr()}. Con {@code server.forward-headers-strategy=native} Tomcat la resuelve
+ * desde {@code X-Forwarded-For} cuando la petición llega desde una IP privada, por lo que es la del cliente real
+ * detrás de Nginx, pero un equipo de la red interna puede falsearla enviando esa cabecera (ver {@code application.yml}).
  */
 public class RevisionAuditoriaListener implements RevisionListener {
 

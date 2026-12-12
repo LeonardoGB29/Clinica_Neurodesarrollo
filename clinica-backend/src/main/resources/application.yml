@@ -21,7 +21,8 @@ spring:
     properties:
       hibernate:
         default_batch_fetch_size: 50
-      # Auditoría de versiones (Hibernate Envers): tablas espejo <tabla>_aud y revisiones (fecha, usuario, IP) en tea_revision (V8 y V9).
+      # Auditoría de versiones (Hibernate Envers): tablas espejo <tabla>_aud y, en tea_revision, la fecha, el usuario
+      # y la IP de cada cambio (migraciones V8 y V9).
       org.hibernate.envers:
         audit_table_suffix: _aud
         revision_field_name: rev
@@ -37,8 +38,10 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
-  # La IP del cliente se toma de X-Forwarded-For solo si la petición llega desde un proxy de red interna
-  # (Nginx del frontend); así la auditoría registra la IP real y no la del proxy.
+  # Tomcat toma la IP del cliente de X-Forwarded-For cuando la petición llega desde una IP privada (rango por
+  # defecto). Detrás de Nginx así se registra la IP real y no la del proxy, pero cualquier equipo de la red interna
+  # puede falsearla enviando esa cabecera. Para impedirlo: que Nginx la sobrescriba con $remote_addr y limitar
+  # server.tomcat.remoteip.internal-proxies a la IP de Nginx.
   forward-headers-strategy: native
 
 app:
