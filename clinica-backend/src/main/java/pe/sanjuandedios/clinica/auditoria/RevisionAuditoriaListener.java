@@ -3,7 +3,6 @@ package pe.sanjuandedios.clinica.auditoria;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Optional;
 import org.hibernate.envers.RevisionListener;
-import org.springframework.http.HttpHeaders;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -11,7 +10,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
 
 /**
- * Completa cada revisión con el usuario autenticado y los datos de la petición HTTP en curso.
+ * Completa cada revisión con el usuario autenticado y la IP de la petición HTTP en curso.
  * Si el cambio no viene de una petición (p. ej. un proceso interno), esos campos quedan vacíos.
  *
  * <p>La IP es {@code request.getRemoteAddr()}: con {@code server.forward-headers-strategy=native} Tomcat ya la
@@ -23,10 +22,8 @@ public class RevisionAuditoriaListener implements RevisionListener {
     @Override
     public void newRevision(Object revisionEntity) {
         RevisionAuditoria revision = (RevisionAuditoria) revisionEntity;
-        usuarioActual().ifPresent(u -> revision.asignarAutor(
-                u.getId(), u.getNombreUsuario(), u.getRol() != null ? u.getRol().name() : null, u.getProfesionalId()));
-        peticionActual().ifPresent(p -> revision.asignarOrigen(
-                p.getRemoteAddr(), p.getHeader(HttpHeaders.USER_AGENT), p.getMethod(), p.getRequestURI()));
+        usuarioActual().ifPresent(u -> revision.asignarUsuario(u.getNombreUsuario()));
+        peticionActual().ifPresent(p -> revision.asignarIp(p.getRemoteAddr()));
     }
 
     private static Optional<UsuarioAutenticado> usuarioActual() {

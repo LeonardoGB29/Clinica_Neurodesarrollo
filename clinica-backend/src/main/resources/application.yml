@@ -21,7 +21,7 @@ spring:
     properties:
       hibernate:
         default_batch_fetch_size: 50
-      # Auditoría de versiones (Hibernate Envers): tablas espejo <tabla>_aud y revisiones en tea_revision (V8).
+      # Auditoría de versiones (Hibernate Envers): tablas espejo <tabla>_aud y revisiones (fecha, usuario, IP) en tea_revision (V8 y V9).
       org.hibernate.envers:
         audit_table_suffix: _aud
         revision_field_name: rev

@@ -89,18 +89,20 @@ Luego arrancar la API otra vez (Flyway vuelve a cargar la semilla).
 ## Auditoría de versiones
 
 Cada cambio en los datos del módulo (pacientes, profesionales, banco de objetivos, ciclos, objetivos, pasos, sesiones,
-evaluaciones, GAS y notas) queda versionado con Hibernate Envers (migración `V8__auditoria_versiones.sql`):
+evaluaciones, GAS y notas) queda versionado con Hibernate Envers (migraciones `V8__auditoria_versiones.sql` y
+`V9__auditoria_simplificada.sql`). De cada cambio solo se guarda **usuario**, **IP** y **fecha**:
 
-- `tea_revision`: una fila por cambio con **fecha**, **usuario** (id, nombre, rol, profesional), **IP**, navegador y endpoint.
-- `<tabla>_aud`: copia completa del registro en cada versión (`revtype` 0 creado, 1 modificado, 2 eliminado).
+- `tea_revision`: una fila por cambio con la **fecha**, el **usuario** (nombre) y la **IP**.
+- `<tabla>_aud`: copia del registro en cada versión (`revtype` 0 creado, 1 modificado, 2 eliminado). La fecha de la
+  primera versión es la **fecha de creación** y la de la última, la **fecha de modificación**.
 - Las tablas de auditoría son de solo inserción (un disparador impide modificarlas o borrarlas).
 
 Consulta (solo COORDINADOR y SISTEMAS):
 
-- `GET /api/v1/auditoria/{entidad}/{id}`: versiones 1..N de un registro, con autor, IP y los campos que cambiaron.
+- `GET /api/v1/auditoria/{entidad}/{id}`: versiones 1..N de un registro; cada una con `username`, `ip`, `createdAt`
+  (fecha de creación) y `modifiedAt` (fecha de esa modificación).
   `entidad`: `paciente`, `profesional`, `banco-objetivo`, `ciclo`, `objetivo`, `paso`, `sesion`,
   `evaluacion-objetivo`, `evaluacion-paso`, `resultado-gas`, `nota`.
-- `GET /api/v1/auditoria/revisiones?desde=AAAA-MM-DD&hasta=AAAA-MM-DD&usuario=…`: cambios por período o usuario.
 
 Para la base de la clínica, el equivalente está al final de `clinica-backend/docs/migracion_tablas_modulo.sql`.
 

@@ -1,7 +1,6 @@
 package pe.sanjuandedios.clinica.auditoria;
 
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.function.Function;
 import lombok.Getter;
 import pe.sanjuandedios.clinica.domain.BancoObjetivo;
@@ -53,14 +52,6 @@ public enum EntidadAuditada {
                 .filter(e -> e.nombre.equalsIgnoreCase(nombre))
                 .findFirst()
                 .orElseThrow(() -> new RecursoNoEncontradoException("Entidad auditada", nombre));
-    }
-
-    /** Nombre público a partir del nombre de clase que guarda Envers en {@code tea_revision_entidad}. */
-    public static Optional<String> nombreDeClase(String nombreClase) {
-        return Arrays.stream(values())
-                .filter(e -> e.clase.getName().equals(nombreClase))
-                .map(EntidadAuditada::getNombre)
-                .findFirst();
     }
 
     private static Object texto(String id) {

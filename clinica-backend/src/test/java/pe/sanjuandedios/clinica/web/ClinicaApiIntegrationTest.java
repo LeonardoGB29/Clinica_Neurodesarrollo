@@ -558,6 +558,48 @@ class ClinicaApiIntegrationTest {
         assertThat(buscar("%").getBody()).isEmpty();
     }
 
+    // ------------------------------------------------------------------ auditoría de versiones
+
+    @Test
+    @Order(38)
+    void auditoriaMuestraSoloUsuarioIpYFechasDeCreacionYModificacion() {
+        // El objetivo del banco lo creó "mquispe" en el test 27 (misma base de datos, mismo orden de ejecución).
+        String idObjetivo = null;
+        for (JsonNode objetivo : get("/api/v1/banco-objetivos?especialidad=TO").getBody()) {
+            if (objetivo.get("text").asText().equals("Apilar 6 cubos con coordinación bimanual")) {
+                idObjetivo = objetivo.get("id").asText();
+            }
+        }
+        assertThat(idObjetivo).isNotNull();
+
+        // Un profesional no puede consultar la auditoría.
+        assertThat(get("/api/v1/auditoria/banco-objetivo/" + idObjetivo).getStatusCode())
+                .isEqualTo(HttpStatus.FORBIDDEN);
+
+        ResponseEntity<JsonNode> login = rest.postForEntity("/api/v1/auth/login",
+                Map.of("usuario", "coordinador", "clave", "clinica2026"), JsonNode.class);
+        HttpHeaders cabeceras = new HttpHeaders();
+        cabeceras.setBearerAuth(login.getBody().get("token").asText());
+        ResponseEntity<JsonNode> respuesta = rest.exchange("/api/v1/auditoria/banco-objetivo/" + idObjetivo,
+                HttpMethod.GET, new HttpEntity<>(cabeceras), JsonNode.class);
+
+        assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode versiones = respuesta.getBody();
+        assertThat(versiones).hasSize(1);
+        JsonNode primera = versiones.get(0);
+        assertThat(primera.fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("version", "username", "ip", "createdAt", "modifiedAt");
+        assertThat(primera.get("version").asInt()).isEqualTo(1);
+        assertThat(primera.get("username").asText()).isEqualTo("mquispe");
+        assertThat(primera.get("ip").asText()).isNotBlank();
+        assertThat(primera.get("createdAt").asText()).isNotBlank();
+        assertThat(primera.get("modifiedAt").asText()).isEqualTo(primera.get("createdAt").asText());
+
+        // /auditoria/revisiones ya no existe (se trata como una entidad desconocida).
+        assertThat(rest.exchange("/api/v1/auditoria/revisiones", HttpMethod.GET, new HttpEntity<>(cabeceras),
+                JsonNode.class).getStatusCode()).isNotEqualTo(HttpStatus.OK);
+    }
+
     // ------------------------------------------------------------------ utilidades
 
     private HttpHeaders auth() {
