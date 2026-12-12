@@ -33,7 +33,9 @@ docker compose up -d db
 ```
 
 **2. API** — en `clinica-backend/`. Queda en <http://localhost:8080> (Swagger: <http://localhost:8080/swagger-ui.html>).
-La primera vez Flyway crea el esquema y carga los datos de demostración:
+En desarrollo Flyway (activado con `SPRING_FLYWAY_ENABLED=true`, ver `clinica-backend/.env.example`) crea el esquema
+`tea_clinica` y carga los datos de demostración la primera vez. En producción la API **no crea tablas**: el esquema se
+migra a mano (ver `clinica-backend/README.md`).
 
 ```bash
 .\mvnw.cmd spring-boot:run
@@ -103,8 +105,10 @@ Consulta (solo COORDINADOR y SISTEMAS):
   (fecha de creación) y `modifiedAt` (fecha de esa modificación).
   `entidad`: `paciente`, `profesional`, `banco-objetivo`, `ciclo`, `objetivo`, `paso`, `sesion`,
   `evaluacion-objetivo`, `evaluacion-paso`, `resultado-gas`, `nota`.
+  Las fechas salen con la hora de Lima (`-05:00`).
 
-Para la base de la clínica, el equivalente está al final de `clinica-backend/docs/migracion_tablas_modulo.sql`.
+En la base de la clínica estas tablas las crea, a mano y una sola vez, el script `clinica-backend/docs/tea_clinica_esquema.sql`
+en el esquema `tea_clinica` (ver *Instalación en la BD de la clínica* en `clinica-backend/README.md`). La API no crea tablas.
 
 ## Limitación conocida
 

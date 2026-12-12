@@ -1,30 +1,103 @@
 -- ============================================================================
---  Tablas propias del módulo · Sistema de Gestión Clínica Interdisciplinaria
+--  Tablas del módulo TEA · Sistema de Gestión Clínica Interdisciplinaria
 --  Centro de Neurodesarrollo · Clínica San Juan de Dios
 --
---  Contiene SOLO las tablas que el módulo crea y escribe (ciclos, objetivos,
---  sesiones, evaluaciones, resultados GAS, notas y banco de objetivos).
+--  CREA las tablas propias de la aplicación en el esquema tea_clinica de la BD de la clínica
+--  (PostgreSQL 9.1 o superior). La aplicación solo usa dos grupos de tablas:
+--      sch_clinica.tbl_*   las de la clínica, que YA EXISTEN (docs/sch_clinica_esquema.sql): solo se LEEN.
+--      tea_clinica.tea_*   las de este script: se leen y se escriben.
 --
---  Los usuarios, profesionales, pacientes, especialidades y la agenda NO se crean
---  aquí: se leen (solo lectura) de la base de la clínica (esquema sch_clinica).
---  Por eso las referencias a ellos son columnas simples SIN clave foránea:
---     · paciente_id, profesional_id   -> código de persona de la clínica (persona_cod)
---     · especialidad_id               -> código de especialidad (espprofatencion_cod)
---  El módulo debe validar que existan consultando la base de la clínica.
+--  Cómo ejecutarlo (una sola vez, DESPUÉS de docs/permisos_bd.sql, con la cuenta tea_app):
+--      psql -h HOST -p PUERTO -U tea_app -d nombre_de_la_bd -v ON_ERROR_STOP=1 -f docs/tea_clinica_esquema.sql
+--  o pegándolo en pgAdmin / DBeaver conectado como tea_app.
 --
---  PostgreSQL 16. Es un archivo independiente: NO está en db/migration, así que
---  Flyway no lo ejecuta.
+--  * Requiere que el esquema tea_clinica exista (lo crea docs/permisos_bd.sql).
+--  * Corre en una sola transacción: si algo falla no queda nada a medias. Si las tablas ya existen, falla sin cambiar nada.
+--  * No toca ninguna tabla de la clínica. Sin datos de prueba: solo el catálogo de las 4 especialidades.
+--  * SQL plano compatible con PostgreSQL 9.1: BIGSERIAL (sin GENERATED ... AS IDENTITY) y EXECUTE PROCEDURE.
+--  * 26 tablas, todas con el prefijo tea_: 15 de datos, tea_revision y 11 de auditoría (*_aud).
 -- ============================================================================
+
+BEGIN;
+SET LOCAL search_path TO tea_clinica;
+
+-- ---------------------------------------------------------------------------
+-- Catálogos y personas (copias locales: se llenan desde la clínica al abrir la agenda)
+-- ---------------------------------------------------------------------------
+CREATE TABLE tea_especialidad (
+    id                  VARCHAR(4)  PRIMARY KEY,
+    nombre              VARCHAR(80) NOT NULL,
+    nombre_corto        VARCHAR(40) NOT NULL,
+    colegio_profesional VARCHAR(20) NOT NULL,
+    color               VARCHAR(7)  NOT NULL,
+    orden               INTEGER     NOT NULL
+);
+
+-- Solo para el modo local (APP_CLINICA_ENABLED=false); con la BD de la clínica el login sale de tbl_usuario.
+CREATE TABLE tea_usuario (
+    id             VARCHAR(40)  PRIMARY KEY,
+    nombre_usuario VARCHAR(60)  NOT NULL UNIQUE,
+    clave_hash     VARCHAR(100) NOT NULL,
+    rol            VARCHAR(20)  NOT NULL CHECK (rol IN ('TERAPEUTA', 'PSICOLOGO', 'COORDINADOR', 'SISTEMAS')),
+    activo         BOOLEAN      NOT NULL DEFAULT TRUE,
+    creado_en      TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+CREATE TABLE tea_profesional (
+    id              VARCHAR(40)  PRIMARY KEY,                  -- código de persona de la clínica (persona_cod)
+    nombres         VARCHAR(120) NOT NULL,
+    iniciales       VARCHAR(4)   NOT NULL,
+    especialidad_id VARCHAR(4)   NOT NULL REFERENCES tea_especialidad (id),
+    colegio         VARCHAR(20)  NOT NULL,
+    nro_colegiatura VARCHAR(20),
+    correo          VARCHAR(120),
+    usuario_id      VARCHAR(40)  UNIQUE REFERENCES tea_usuario (id),
+    UNIQUE (colegio, nro_colegiatura)
+);
+
+CREATE TABLE tea_paciente (
+    id                 VARCHAR(40)  PRIMARY KEY,               -- código de persona de la clínica (persona_cod)
+    nro_historia       VARCHAR(30)  NOT NULL UNIQUE,
+    nombres            VARCHAR(120) NOT NULL,
+    iniciales          VARCHAR(4)   NOT NULL,
+    fecha_nac          DATE,
+    sexo               VARCHAR(1)   CHECK (sexo IN ('M', 'F')),
+    diagnosticos       TEXT[]       NOT NULL DEFAULT '{}',
+    apoderado_nombre   VARCHAR(120),
+    apoderado_relacion VARCHAR(40),
+    apoderado_telefono VARCHAR(30),
+    cobertura          VARCHAR(120),
+    colegio            VARCHAR(120),
+    creado_en          TIMESTAMPTZ  NOT NULL DEFAULT now()
+);
+
+-- Solo para el modo local; con la BD de la clínica la agenda sale de tbl_tratamiento_sesion.
+CREATE TABLE tea_cita (
+    id              BIGSERIAL    PRIMARY KEY,
+    paciente_id     VARCHAR(40)  NOT NULL REFERENCES tea_paciente (id),
+    profesional_id  VARCHAR(40)  NOT NULL REFERENCES tea_profesional (id),
+    especialidad_id VARCHAR(4)   NOT NULL REFERENCES tea_especialidad (id),
+    fecha           DATE         NOT NULL,
+    hora            TIME         NOT NULL,
+    duracion_min    INTEGER      NOT NULL DEFAULT 45 CHECK (duracion_min BETWEEN 5 AND 240),
+    estado          VARCHAR(12)  NOT NULL DEFAULT 'PROGRAMADA'
+                    CHECK (estado IN ('PROGRAMADA', 'EN_ATENCION', 'ATENDIDA', 'AUSENTE', 'CANCELADA')),
+    creado_en       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    UNIQUE (profesional_id, fecha, hora)
+);
+CREATE INDEX ix_tea_cita_fecha ON tea_cita (fecha);
+CREATE INDEX ix_tea_cita_profesional_fecha ON tea_cita (profesional_id, fecha);
+CREATE INDEX ix_tea_cita_paciente ON tea_cita (paciente_id);
 
 -- ---------------------------------------------------------------------------
 -- Banco de objetivos por especialidad (reutilizable en futuros ciclos)
 -- ---------------------------------------------------------------------------
 CREATE TABLE tea_banco_objetivo (
     id              VARCHAR(40)  PRIMARY KEY,
-    especialidad_id VARCHAR(4)   NOT NULL,                 -- código de especialidad de la clínica
+    especialidad_id VARCHAR(4)   NOT NULL REFERENCES tea_especialidad (id),
     texto           VARCHAR(300) NOT NULL,
     pasos           TEXT[]       NOT NULL DEFAULT '{}',    -- subobjetivos sugeridos; se copian al activar el objetivo
-    creado_por      VARCHAR(40),                           -- código de persona del profesional
+    creado_por      VARCHAR(40)  REFERENCES tea_profesional (id),
     activo          BOOLEAN      NOT NULL DEFAULT TRUE,
     creado_en       TIMESTAMPTZ  NOT NULL DEFAULT now(),
     UNIQUE (especialidad_id, texto)
@@ -36,9 +109,9 @@ CREATE SEQUENCE tea_banco_objetivo_seq START WITH 101;
 -- ---------------------------------------------------------------------------
 CREATE TABLE tea_ciclo (
     id              VARCHAR(40) PRIMARY KEY,
-    paciente_id     VARCHAR(40) NOT NULL,                  -- código de persona del paciente
-    especialidad_id VARCHAR(4)  NOT NULL,                  -- código de especialidad de la clínica
-    profesional_id  VARCHAR(40) NOT NULL,                  -- profesional a cargo (código de persona)
+    paciente_id     VARCHAR(40) NOT NULL REFERENCES tea_paciente (id),
+    especialidad_id VARCHAR(4)  NOT NULL REFERENCES tea_especialidad (id),
+    profesional_id  VARCHAR(40) NOT NULL REFERENCES tea_profesional (id),   -- profesional a cargo
     fecha_inicio    DATE        NOT NULL,
     total_sesiones  INTEGER     NOT NULL DEFAULT 12 CHECK (total_sesiones BETWEEN 1 AND 52),
     sesion_actual   INTEGER     NOT NULL DEFAULT 1  CHECK (sesion_actual >= 1),   -- sesión en curso (registradas + 1)
@@ -80,11 +153,11 @@ CREATE SEQUENCE tea_objetivo_ciclo_seq START WITH 101;
 -- Sesiones registradas (inmutables una vez guardadas)
 -- ---------------------------------------------------------------------------
 CREATE TABLE tea_sesion (
-    id             BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id             BIGSERIAL   PRIMARY KEY,
     ciclo_id       VARCHAR(40) NOT NULL REFERENCES tea_ciclo (id),
     numero         INTEGER     NOT NULL CHECK (numero >= 1),
     fecha          DATE        NOT NULL,
-    profesional_id VARCHAR(40) NOT NULL,                   -- código de persona del profesional
+    profesional_id VARCHAR(40) NOT NULL REFERENCES tea_profesional (id),
     actividad      TEXT        NOT NULL,
     logro          TEXT        NOT NULL,
     observaciones  TEXT,
@@ -96,7 +169,7 @@ CREATE TABLE tea_sesion (
 -- Evaluación de cada objetivo en una sesión: % = aciertos / intentos
 -- ---------------------------------------------------------------------------
 CREATE TABLE tea_evaluacion_objetivo (
-    id                BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id                BIGSERIAL   PRIMARY KEY,
     sesion_id         BIGINT      NOT NULL REFERENCES tea_sesion (id) ON DELETE CASCADE,
     objetivo_ciclo_id VARCHAR(40) NOT NULL REFERENCES tea_objetivo_ciclo (id),
     aciertos          INTEGER     NOT NULL CHECK (aciertos >= 0),
@@ -125,7 +198,7 @@ CREATE SEQUENCE tea_paso_objetivo_seq START WITH 101;
 -- Evaluación de cada paso en una sesión (guarda el texto del paso en ese momento)
 -- ---------------------------------------------------------------------------
 CREATE TABLE tea_evaluacion_paso (
-    id               BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id               BIGSERIAL    PRIMARY KEY,
     sesion_id        BIGINT       NOT NULL REFERENCES tea_sesion (id) ON DELETE CASCADE,
     paso_objetivo_id VARCHAR(40)  NOT NULL REFERENCES tea_paso_objetivo (id),
     texto            VARCHAR(200) NOT NULL,
@@ -140,7 +213,7 @@ CREATE INDEX ix_tea_evaluacion_paso ON tea_evaluacion_paso (paso_objetivo_id);
 -- Resultado GAS (Goal Attainment Scaling) por objetivo, generado al cerrar el ciclo
 -- ---------------------------------------------------------------------------
 CREATE TABLE tea_resultado_gas (
-    id                BIGINT      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    id                BIGSERIAL   PRIMARY KEY,
     objetivo_ciclo_id VARCHAR(40) NOT NULL UNIQUE REFERENCES tea_objetivo_ciclo (id),
     nivel             INTEGER     NOT NULL CHECK (nivel BETWEEN -2 AND 2),
     puntaje           INTEGER     NOT NULL CHECK (puntaje BETWEEN 0 AND 100),   -- % con el que se calculó el nivel
@@ -154,9 +227,9 @@ CREATE TABLE tea_resultado_gas (
 -- ---------------------------------------------------------------------------
 CREATE TABLE tea_nota_compartida (
     id              VARCHAR(40) PRIMARY KEY,
-    paciente_id     VARCHAR(40) NOT NULL,                  -- código de persona del paciente
-    especialidad_id VARCHAR(4)  NOT NULL,                  -- código de especialidad de la clínica
-    profesional_id  VARCHAR(40) NOT NULL,                  -- código de persona del autor
+    paciente_id     VARCHAR(40) NOT NULL REFERENCES tea_paciente (id),
+    especialidad_id VARCHAR(4)  NOT NULL REFERENCES tea_especialidad (id),
+    profesional_id  VARCHAR(40) NOT NULL REFERENCES tea_profesional (id),   -- autor
     fecha           DATE        NOT NULL,
     texto           TEXT        NOT NULL,
     creado_en       TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -167,7 +240,7 @@ CREATE SEQUENCE tea_nota_compartida_seq START WITH 101;
 -- ---------------------------------------------------------------------------
 -- Inmutabilidad: una sesión guardada (y sus evaluaciones) no se modifica ni se borra.
 -- ---------------------------------------------------------------------------
-CREATE FUNCTION fn_registro_inmutable() RETURNS trigger AS $$
+CREATE FUNCTION tea_fn_registro_inmutable() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'Registro de % inmutable: las sesiones guardadas no se modifican ni se eliminan', TG_TABLE_NAME
         USING ERRCODE = 'restrict_violation';
@@ -176,23 +249,62 @@ $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_tea_sesion_inmutable
     BEFORE UPDATE OR DELETE ON tea_sesion
-    FOR EACH ROW EXECUTE FUNCTION fn_registro_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_registro_inmutable();
 
 CREATE TRIGGER trg_tea_evaluacion_inmutable
     BEFORE UPDATE OR DELETE ON tea_evaluacion_objetivo
-    FOR EACH ROW EXECUTE FUNCTION fn_registro_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_registro_inmutable();
 
 CREATE TRIGGER trg_tea_evaluacion_paso_inmutable
     BEFORE UPDATE OR DELETE ON tea_evaluacion_paso
-    FOR EACH ROW EXECUTE FUNCTION fn_registro_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_registro_inmutable();
 
+-- ---------------------------------------------------------------------------
+-- Auditoría de versiones (Hibernate Envers): una revisión por cambio (fecha, usuario, IP)
+-- y una tabla espejo <tabla>_aud con la versión de cada registro.
+-- ---------------------------------------------------------------------------
 CREATE TABLE tea_revision (
-    id      BIGINT       GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    fecha   TIMESTAMPTZ  NOT NULL,
+    id      BIGSERIAL   PRIMARY KEY,
+    fecha   TIMESTAMPTZ NOT NULL,
     usuario VARCHAR(60),
     ip      VARCHAR(45)
 );
 CREATE INDEX ix_tea_revision_fecha ON tea_revision (fecha DESC);
+
+CREATE TABLE tea_paciente_aud (
+    id                 VARCHAR(40),
+    nro_historia       VARCHAR(30),
+    nombres            VARCHAR(120),
+    iniciales          VARCHAR(4),
+    fecha_nac          DATE,
+    sexo               VARCHAR(1),
+    diagnosticos       TEXT[],
+    apoderado_nombre   VARCHAR(120),
+    apoderado_relacion VARCHAR(40),
+    apoderado_telefono VARCHAR(30),
+    cobertura          VARCHAR(120),
+    colegio            VARCHAR(120),
+    creado_en          TIMESTAMPTZ,
+    rev                BIGINT   NOT NULL REFERENCES tea_revision (id),
+    revtype            SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
+    PRIMARY KEY (id, rev)
+);
+CREATE INDEX ix_tea_paciente_aud_rev ON tea_paciente_aud (rev);
+
+CREATE TABLE tea_profesional_aud (
+    id              VARCHAR(40),
+    nombres         VARCHAR(120),
+    iniciales       VARCHAR(4),
+    especialidad_id VARCHAR(4),
+    colegio         VARCHAR(20),
+    nro_colegiatura VARCHAR(20),
+    correo          VARCHAR(120),
+    usuario_id      VARCHAR(40),
+    rev             BIGINT   NOT NULL REFERENCES tea_revision (id),
+    revtype         SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
+    PRIMARY KEY (id, rev)
+);
+CREATE INDEX ix_tea_profesional_aud_rev ON tea_profesional_aud (rev);
 
 CREATE TABLE tea_banco_objetivo_aud (
     id              VARCHAR(40),
@@ -326,7 +438,7 @@ CREATE TABLE tea_nota_compartida_aud (
 );
 CREATE INDEX ix_tea_nota_compartida_aud_rev ON tea_nota_compartida_aud (rev);
 
-CREATE FUNCTION fn_auditoria_inmutable() RETURNS trigger AS $$
+CREATE FUNCTION tea_fn_auditoria_inmutable() RETURNS trigger AS $$
 BEGIN
     RAISE EXCEPTION 'Registro de auditoría % inmutable: no se modifica ni se elimina', TG_TABLE_NAME
         USING ERRCODE = 'restrict_violation';
@@ -335,40 +447,59 @@ $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_tea_revision_inmutable
     BEFORE UPDATE OR DELETE ON tea_revision
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
+
+CREATE TRIGGER trg_tea_paciente_aud_inmutable
+    BEFORE UPDATE OR DELETE ON tea_paciente_aud
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
+
+CREATE TRIGGER trg_tea_profesional_aud_inmutable
+    BEFORE UPDATE OR DELETE ON tea_profesional_aud
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_banco_objetivo_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_banco_objetivo_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_ciclo_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_ciclo_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_objetivo_ciclo_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_objetivo_ciclo_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_paso_objetivo_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_paso_objetivo_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_sesion_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_sesion_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_evaluacion_objetivo_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_evaluacion_objetivo_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_evaluacion_paso_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_evaluacion_paso_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_resultado_gas_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_resultado_gas_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
 
 CREATE TRIGGER trg_tea_nota_compartida_aud_inmutable
     BEFORE UPDATE OR DELETE ON tea_nota_compartida_aud
-    FOR EACH ROW EXECUTE FUNCTION fn_auditoria_inmutable();
+    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
+
+-- ---------------------------------------------------------------------------
+-- Catálogo de especialidades del módulo (datos de referencia, no de prueba)
+-- ---------------------------------------------------------------------------
+INSERT INTO tea_especialidad (id, nombre, nombre_corto, colegio_profesional, color, orden) VALUES
+    ('TO', 'Terapia Ocupacional', 'T. Ocupacional', 'CTMP', '#0083A8', 1),
+    ('TL', 'Terapia de Lenguaje', 'T. Lenguaje',    'CTMP', '#6F4FB3', 2),
+    ('TF', 'Terapia Física',      'T. Física',      'CTMP', '#7F9A1C', 3),
+    ('PS', 'Psicología',          'Psicología',     'CPsP', '#C2185B', 4);
+
+COMMIT;

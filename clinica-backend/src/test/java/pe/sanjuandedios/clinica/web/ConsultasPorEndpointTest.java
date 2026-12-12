@@ -15,15 +15,17 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import pe.sanjuandedios.clinica.BdDePrueba;
 
 /**
  * Cuántas sentencias SQL lanza cada endpoint de lectura (estadísticas de Hibernate, modo local con datos semilla).
@@ -36,8 +38,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class ConsultasPorEndpointTest {
 
     @Container
-    @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void conexion(DynamicPropertyRegistry registry) {
+        BdDePrueba.conectar(registry, POSTGRES, BdDePrueba.MIGRACIONES_DE_DESARROLLO);
+    }
 
     private static final String PACIENTE = "pac-0231";
     private static final String CICLO = "cic-2026-TO-0231-03";

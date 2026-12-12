@@ -6,10 +6,10 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
  * Fuente de datos de la clínica ({@code app.clinica.*}): usuarios para el login y agenda de sesiones,
- * leídos en SOLO LECTURA del esquema {@code sch_clinica}.
+ * leídos en SOLO LECTURA del esquema {@code sch_clinica}. Se leen por la misma conexión que usa el módulo
+ * ({@code spring.datasource.*}); aquí no hay datos de conexión.
  *
  * @param enabled              {@code true} usa la BD de la clínica; {@code false} usa las tablas locales (modo anterior)
- * @param datasource           conexión a la BD de la clínica
  * @param especialidades       códigos de especialidad ({@code espprofatencion_cod}) que pueden iniciar sesión
  *                             y cuyas sesiones se muestran en la agenda
  * @param exigirActivo         si es {@code true}, el login exige {@code usuario_estado = 1} y
@@ -19,17 +19,6 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
 @ConfigurationProperties(prefix = "app.clinica")
 public record ClinicaProperties(
         @DefaultValue("true") boolean enabled,
-        @DefaultValue Datasource datasource,
         @DefaultValue({"96", "116", "119", "122"}) List<Integer> especialidades,
         @DefaultValue("false") boolean exigirActivo,
-        @DefaultValue("30") int cacheUsuarioSegundos) {
-
-    /** Conexión JDBC a la BD de la clínica. La contraseña solo se lee de variables de entorno / {@code .env}. */
-    public record Datasource(
-            String host,
-            @DefaultValue("5433") int port,
-            String name,
-            String username,
-            String password,
-            @DefaultValue("5") int maxConexiones) {}
-}
+        @DefaultValue("30") int cacheUsuarioSegundos) {}

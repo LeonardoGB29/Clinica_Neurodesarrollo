@@ -1,6 +1,7 @@
 package pe.sanjuandedios.clinica.service;
 
 import java.io.ByteArrayOutputStream;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
@@ -55,6 +56,8 @@ public class ReportePdfService {
     private final CicloRepository cicloRepository;
     private final SesionRepository sesionRepository;
     private final ProgresoService progresoService;
+    /** Reloj en la zona de la clínica (America/Lima): la fecha del reporte y las edades se calculan con "hoy" de Lima. */
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public byte[] generar(String cicloId) {
@@ -73,7 +76,7 @@ public class ReportePdfService {
 
             documento.add(new Paragraph("Reporte de Ficha de Evolución", TITULO));
             documento.add(new Paragraph("Centro de Neurodesarrollo (TEA/TDAH) · Clínica San Juan de Dios", TEXTO));
-            documento.add(new Paragraph("Generado el " + formatear(LocalDate.now()), PIE));
+            documento.add(new Paragraph("Generado el " + formatear(LocalDate.now(clock)), PIE));
             documento.add(espacio());
 
             documento.add(cabecera(ciclo));
@@ -101,11 +104,11 @@ public class ReportePdfService {
     // ------------------------------------------------------------------ secciones
 
     /** "5001 · 7 años · Femenino · Nac. 14/05/2019"; la fecha de nacimiento y el sexo pueden faltar (datos de la clínica). */
-    static String lineaPaciente(Paciente paciente) {
+    static String lineaPaciente(Paciente paciente, LocalDate hoy) {
         List<String> partes = new ArrayList<>();
         partes.add(paciente.getNroHistoria());
         if (paciente.getFechaNac() != null) {
-            partes.add(Period.between(paciente.getFechaNac(), LocalDate.now()).getYears() + " años");
+            partes.add(Period.between(paciente.getFechaNac(), hoy).getYears() + " años");
         }
         if ("M".equals(paciente.getSexo())) {
             partes.add("Masculino");
@@ -137,7 +140,7 @@ public class ReportePdfService {
 
         Phrase datosPaciente = new Phrase();
         datosPaciente.add(new Phrase(paciente.getNombres() + "\n", ETIQUETA));
-        datosPaciente.add(new Phrase(lineaPaciente(paciente) + "\n", TEXTO));
+        datosPaciente.add(new Phrase(lineaPaciente(paciente, LocalDate.now(clock)) + "\n", TEXTO));
         datosPaciente.add(new Phrase("Diagnósticos: " + String.join("; ", paciente.getDiagnosticos()) + "\n", TEXTO));
         if (paciente.getApoderadoNombre() != null) {
             datosPaciente.add(new Phrase("Apoderado: " + lineaApoderado(paciente) + "\n", TEXTO));

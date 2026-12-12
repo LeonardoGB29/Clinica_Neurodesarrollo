@@ -6,18 +6,18 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.time.LocalDate;
 import java.util.List;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import pe.sanjuandedios.clinica.config.ClinicaProperties;
 
 /**
  * Prueba de humo contra la BD REAL de la clínica (solo desde su red): verifica que el driver JDBC habla con PostgreSQL 9.1
  * y que las dos consultas funcionan. SOLO LECTURA: únicamente SELECT/SHOW; no intenta escribir nada.
  *
- * <p>Se omite salvo que {@code CLINICA_REAL_SMOKE=1} y estén definidas {@code CLINICA_DB_HOST/PORT/NAME/USER/PASSWORD}
+ * <p>Se omite salvo que {@code CLINICA_REAL_SMOKE=1} y estén definidas {@code DB_HOST/PORT/NAME/USER/PASSWORD} (la misma conexión única de la API)
  * y {@code CLINICA_SMOKE_CUENTA} (una cuenta de usuario de la clínica con especialidad admitida), p. ej.
  * {@code docker run --env-file clinica-backend/.env -e CLINICA_REAL_SMOKE=1 -e CLINICA_SMOKE_CUENTA=... ...}.
  *
@@ -40,25 +40,13 @@ class ClinicaRealSmokeTest {
     static void conectar() {
         cuenta = System.getenv("CLINICA_SMOKE_CUENTA");
         assumeTrue(cuenta != null && !cuenta.isBlank(), "Defina CLINICA_SMOKE_CUENTA con una cuenta real de la clínica");
-        var ds = new ClinicaProperties.Datasource(
-                System.getenv("CLINICA_DB_HOST"),
-                Integer.parseInt(System.getenv().getOrDefault("CLINICA_DB_PORT", "5433")),
-                System.getenv("CLINICA_DB_NAME"),
-                System.getenv("CLINICA_DB_USER"),
-                System.getenv("CLINICA_DB_PASSWORD"),
-                2);
-        db = ClinicaDb.conectar(ds);
-        var props = new ClinicaProperties(true, ds, ESPECIALIDADES, false, 0);
+        String url = "jdbc:postgresql://%s:%s/%s".formatted(System.getenv("DB_HOST"),
+                System.getenv().getOrDefault("DB_PORT", "5433"), System.getenv("DB_NAME"));
+        db = new ClinicaDb(new DriverManagerDataSource(url, System.getenv("DB_USER"), System.getenv("DB_PASSWORD")));
+        var props = new ClinicaProperties(true, ESPECIALIDADES, false, 0);
         usuarios = new ClinicaUsuarioRepository(db, props);
         agenda = new ClinicaAgendaRepository(db, props);
         usuario = usuarios.buscarPorCuenta(cuenta).orElse(null);
-    }
-
-    @AfterAll
-    static void cerrar() {
-        if (db != null) {
-            db.close();
-        }
     }
 
     @Test
@@ -90,7 +78,7 @@ class ClinicaRealSmokeTest {
     void sinLaEspecialidadDeLaCuentaEnElFiltroNoEntra() {
         assumeTrue(usuario != null);
         var otras = ESPECIALIDADES.stream().filter(e -> e != usuario.especialidadCod()).toList();
-        var props = new ClinicaProperties(true, null, otras, false, 0);
+        var props = new ClinicaProperties(true, otras, false, 0);
 
         assertThat(new ClinicaUsuarioRepository(db, props).buscarPorCuenta(cuenta)).isEmpty();
     }
@@ -132,7 +120,7 @@ class ClinicaRealSmokeTest {
         assumeTrue(usuario != null);
         var dia = primerDiaConSesiones();
         assumeFalse(dia == null, "La cuenta no tiene sesiones programadas en los próximos 60 días");
-        var pacientes = new ClinicaPacienteRepository(db, new ClinicaProperties(true, null, ESPECIALIDADES, false, 0));
+        var pacientes = new ClinicaPacienteRepository(db, new ClinicaProperties(true, ESPECIALIDADES, false, 0));
 
         var paciente = pacientes.buscar(agenda.sesionesDelDia(usuario.personaCod(), dia).get(0).pacienteCod()).orElseThrow();
 

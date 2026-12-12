@@ -1,7 +1,9 @@
 package pe.sanjuandedios.clinica.auditoria;
 
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +20,8 @@ import pe.sanjuandedios.clinica.web.error.RecursoNoEncontradoException;
 public class AuditoriaService {
 
     private final EntityManager entityManager;
+    /** Reloj en la zona de la clínica: las fechas de la auditoría se muestran con la hora de Lima. */
+    private final Clock clock;
 
     /**
      * Todas las versiones de un registro, de la primera a la última. La fecha de creación es la de la primera
@@ -36,13 +40,17 @@ public class AuditoriaService {
             throw new RecursoNoEncontradoException("No hay historial de %s %s.".formatted(entidad.getNombre(), id));
         }
 
-        Instant creacion = ((RevisionAuditoria) filas.get(0)[1]).getFecha();
+        OffsetDateTime creacion = aHoraDeLima(((RevisionAuditoria) filas.get(0)[1]).getFecha());
         List<Version> versiones = new ArrayList<>();
         for (Object[] fila : filas) {
             RevisionAuditoria revision = (RevisionAuditoria) fila[1];
             versiones.add(new Version(versiones.size() + 1, revision.getUsuario(), revision.getIp(), creacion,
-                    revision.getFecha()));
+                    aHoraDeLima(revision.getFecha())));
         }
         return versiones;
+    }
+
+    private OffsetDateTime aHoraDeLima(Instant instante) {
+        return instante.atZone(clock.getZone()).toOffsetDateTime();
     }
 }

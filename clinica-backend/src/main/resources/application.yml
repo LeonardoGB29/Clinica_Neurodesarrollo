@@ -6,13 +6,22 @@ spring:
   application:
     name: clinica-backend
   config:
-    # Variables locales (CLINICA_DB_*) desde clinica-backend/.env, si existe. El archivo está ignorado por git.
+    # Variables locales (DB_*, APP_JWT_SECRET...) desde clinica-backend/.env, si existe. El archivo está ignorado por git.
     import: optional:file:.env[.properties]
   datasource:
-    # 5433 es el puerto que publica docker-compose.yml (LOCAL_DB_PORT) para no chocar con otros PostgreSQL locales.
-    url: ${DB_URL:jdbc:postgresql://localhost:5433/clinica}
+    # UNA sola conexión a UNA sola BD (la existente de la clínica, PostgreSQL 9.1), con dos esquemas:
+    #   sch_clinica = tablas de la clínica (tbl_*): la API solo las LEE (cada consulta va en una transacción de solo lectura).
+    #   tea_clinica = tablas del módulo (tea_*): la API las lee y las escribe. Es el esquema de la conexión (DB_SCHEMA).
+    # En desarrollo: la BD de docker-compose.yml (5433 = LOCAL_DB_PORT, para no chocar con otros PostgreSQL locales).
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:clinica}?currentSchema=${DB_SCHEMA:tea_clinica}
     username: ${DB_USER:clinica}
     password: ${DB_PASSWORD:clinica}
+    hikari:
+      # Si la BD no responde (VPN caída), fallar pronto en vez de dejar colgada la petición.
+      connection-timeout: 10000
+      data-source-properties:
+        ApplicationName: clinica-api
+        connectTimeout: 10
   jpa:
     # Flyway es el dueño del esquema; Hibernate solo valida que las entidades coincidan.
     hibernate:
@@ -20,6 +29,8 @@ spring:
     open-in-view: false
     properties:
       hibernate:
+        # Pagina con LIMIT/OFFSET: la BD de la clínica es PostgreSQL 9.1 y no admite FETCH FIRST ? ROWS ONLY.
+        dialect: pe.sanjuandedios.clinica.config.PostgreSQLLimitOffsetDialect
         default_batch_fetch_size: 50
       # Auditoría de versiones (Hibernate Envers): tablas espejo <tabla>_aud y, en tea_revision, la fecha, el usuario
       # y la IP de cada cambio (migraciones V8 y V9).
@@ -29,9 +40,21 @@ spring:
         revision_type_field_name: revtype
         store_data_at_delete: true
   flyway:
-    enabled: true
+    # Flyway es SOLO para desarrollo y pruebas: crea el esquema tea_clinica con usuarios y pacientes ficticios
+    # (db/migration) al activarlo con SPRING_FLYWAY_ENABLED=true. Con la BD real NO se usa: la API no crea tablas;
+    # las crea una persona con docs/tea_clinica_esquema.sql (ver README, "Instalación en la BD de la clínica").
+    # Si faltan tablas, Hibernate (ddl-auto: validate) detiene el arranque con el nombre de la que falta.
+    enabled: false
     locations: classpath:db/migration
+    schemas: ${DB_SCHEMA:tea_clinica}
+    default-schema: ${DB_SCHEMA:tea_clinica}
+    # Incluso el historial de Flyway lleva el prefijo del módulo: las únicas tablas de la app son tea_* y sch_clinica.
+    table: tea_flyway_history
+    # Nunca permitir "clean": borraría el esquema entero.
+    clean-disabled: true
   jackson:
+    # Zona de la clínica (igual que ClockConfig y la zona por defecto de la JVM fijada en ClinicaBackendApplication).
+    time-zone: America/Lima
     default-property-inclusion: always
     serialization:
       write-dates-as-timestamps: false
@@ -49,12 +72,6 @@ app:
     # true = usuarios (login) y agenda desde la BD de la clínica, SOLO LECTURA (rama test_real).
     # false = tablas locales del módulo (modo anterior, no necesita VPN).
     enabled: ${APP_CLINICA_ENABLED:true}
-    datasource:
-      host: ${CLINICA_DB_HOST:}
-      port: ${CLINICA_DB_PORT:5433}
-      name: ${CLINICA_DB_NAME:}
-      username: ${CLINICA_DB_USER:}
-      password: ${CLINICA_DB_PASSWORD:}
     # Especialidades de la clínica admitidas: 96 Psicología, 116 Terapia Física, 119 T. Lenguaje, 122 T. Ocupacional.
     especialidades: 96,116,119,122
     # Exige usuario_estado=1 y profatencion_espmedica_habilitado=1 para iniciar sesión (significado por confirmar).

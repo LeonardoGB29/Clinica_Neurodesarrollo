@@ -1,5 +1,6 @@
 package pe.sanjuandedios.clinica.service;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -85,6 +86,8 @@ public class CicloService {
     private final CicloMapper cicloMapper;
     private final ObjetivoMapper objetivoMapper;
     private final SesionMapper sesionMapper;
+    /** Reloj en la zona de la clínica (America/Lima): define cuál es "hoy" aunque el servidor corra en UTC. */
+    private final Clock clock;
 
     // ------------------------------------------------------------------ consultas
 
@@ -155,7 +158,7 @@ public class CicloService {
             throw new ReglaNegocioException("El profesional a cargo debe pertenecer a la especialidad " + esp + ".");
         }
 
-        LocalDate inicio = request.startDate() != null ? request.startDate() : LocalDate.now();
+        LocalDate inicio = request.startDate() != null ? request.startDate() : LocalDate.now(clock);
         long correlativo = cicloRepository.countByPacienteIdAndEspecialidadId(pacienteId, esp) + 1;
         String sufijoHistoria = paciente.getNroHistoria().replaceAll("^.*-", "");
         Ciclo ciclo = Ciclo.builder()
@@ -177,7 +180,7 @@ public class CicloService {
     @Transactional
     public ProgresoCicloDTO cerrar(String cicloId, UsuarioAutenticado usuario) {
         Ciclo ciclo = cargarAbiertoParaEdicion(cicloId, usuario);
-        cerrarInterno(ciclo, LocalDate.now());
+        cerrarInterno(ciclo, LocalDate.now(clock));
         return progresoInterno(ciclo);
     }
 
@@ -322,7 +325,7 @@ public class CicloService {
         Sesion sesion = Sesion.builder()
                 .ciclo(ciclo)
                 .numero(numero)
-                .fecha(request.date() != null ? request.date() : LocalDate.now())
+                .fecha(request.date() != null ? request.date() : LocalDate.now(clock))
                 .profesional(resolverProfesional(null, usuario, ciclo))
                 .actividad(request.activity().trim())
                 .logro(request.achievement().trim())

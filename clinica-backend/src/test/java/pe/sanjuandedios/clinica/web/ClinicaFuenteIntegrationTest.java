@@ -13,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.support.EncodedResource;
 import org.springframework.http.HttpEntity;
@@ -29,12 +28,14 @@ import org.springframework.util.DigestUtils;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import pe.sanjuandedios.clinica.BdDePrueba;
 import pe.sanjuandedios.clinica.clinicadb.ClinicaDb;
 
 /**
  * Login y agenda con la fuente de la clínica ({@code app.clinica.enabled=true}) contra el esquema real
  * {@code sch_clinica} (clinica/sch_clinica_esquema.sql) con datos sintéticos (clinica/sch_clinica_datos.sql).
- * Un mismo PostgreSQL 16 hace de base propia del módulo y de BD de la clínica. Ver el comentario del archivo de datos
+ * Un mismo PostgreSQL 16 y una sola conexión: el esquema {@code sch_clinica} es la clínica (solo lectura) y
+ * {@code tea_clinica} las tablas del módulo. Ver el comentario del archivo de datos
  * para las cuentas de prueba (clave de todas: clinic2026).
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -42,7 +43,6 @@ import pe.sanjuandedios.clinica.clinicadb.ClinicaDb;
 class ClinicaFuenteIntegrationTest {
 
     @Container
-    @ServiceConnection
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
 
     private static final String CLAVE = "clinic2026";
@@ -50,13 +50,8 @@ class ClinicaFuenteIntegrationTest {
     @DynamicPropertySource
     static void clinica(DynamicPropertyRegistry registry) {
         registry.add("app.clinica.enabled", () -> "true");
-        registry.add("app.clinica.datasource.host", POSTGRES::getHost);
-        registry.add("app.clinica.datasource.port", () -> POSTGRES.getMappedPort(PostgreSQLContainer.POSTGRESQL_PORT));
-        registry.add("app.clinica.datasource.name", POSTGRES::getDatabaseName);
-        registry.add("app.clinica.datasource.username", POSTGRES::getUsername);
-        registry.add("app.clinica.datasource.password", POSTGRES::getPassword);
         // Pacientes, profesionales y ciclos del módulo con los mismos códigos que la clínica (datos ficticios).
-        registry.add("spring.flyway.locations", () -> "classpath:db/migration,classpath:clinica/flyway-sim");
+        BdDePrueba.conectar(registry, POSTGRES, BdDePrueba.MIGRACIONES_DE_DESARROLLO + ",classpath:clinica/flyway-sim");
     }
 
     @BeforeAll
@@ -72,7 +67,7 @@ class ClinicaFuenteIntegrationTest {
     TestRestTemplate rest;
     @Autowired
     ClinicaDb clinicaDb;
-    /** Base propia del módulo (tablas tea_*), distinta de la de la clínica. */
+    /** Conexión de la aplicación con lectura y escritura: tablas tea_* del módulo (esquema tea_clinica). */
     @Autowired
     JdbcTemplate local;
 
@@ -511,6 +506,30 @@ class ClinicaFuenteIntegrationTest {
                 .hasMessageContaining("read-only");
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM sch_clinica.tbl_usuario", Integer.class)).isEqualTo(antes);
+    }
+
+    @Test
+    void lasConexionesQueLeenLaClinicaVuelvenAlPoolListasParaEscribir() {
+        var clinica = clinicaDb.jdbc().getJdbcOperations();
+
+        // Más iteraciones que conexiones tiene el pool (10): cada conexión se usa primero para leer la clínica y luego
+        // para escribir en el módulo; si una volviera "contaminada" de solo lectura, el UPDATE fallaría.
+        for (int i = 0; i < 30; i++) {
+            assertThat(clinica.queryForObject("SELECT count(*) FROM sch_clinica.tbl_usuario", Integer.class)).isPositive();
+            assertThat(local.update("UPDATE tea_especialidad SET color = color")).isEqualTo(4);
+            assertThat(local.queryForObject("SHOW transaction_read_only", String.class)).isEqualTo("off");
+        }
+    }
+
+    @Test
+    void lasTablasDelModuloEstanEnTeaClinicaYLasDeLaClinicaEnSchClinica() {
+        assertThat(local.queryForObject("SHOW search_path", String.class)).isEqualTo(BdDePrueba.ESQUEMA_DEL_MODULO);
+        assertThat(local.queryForObject(
+                "SELECT table_schema FROM information_schema.tables WHERE table_name = 'tea_paciente'", String.class))
+                .isEqualTo("tea_clinica");
+        assertThat(local.queryForObject(
+                "SELECT table_schema FROM information_schema.tables WHERE table_name = 'tbl_usuario'", String.class))
+                .isEqualTo("sch_clinica");
     }
 
     // ------------------------------------------------------------------ utilidades

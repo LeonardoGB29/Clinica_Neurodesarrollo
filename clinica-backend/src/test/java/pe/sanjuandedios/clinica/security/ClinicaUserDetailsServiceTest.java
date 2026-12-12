@@ -21,7 +21,7 @@ class ClinicaUserDetailsServiceTest {
     private final ClinicaUsuarioRepository repositorio = mock(ClinicaUsuarioRepository.class);
 
     private ClinicaUserDetailsService servicio(int segundos) {
-        ClinicaProperties props = new ClinicaProperties(true, null, List.of(122), false, segundos);
+        ClinicaProperties props = new ClinicaProperties(true, List.of(122), false, segundos);
         return new ClinicaUserDetailsService(repositorio, props);
     }
 

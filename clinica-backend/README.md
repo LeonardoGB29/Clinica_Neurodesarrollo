@@ -36,9 +36,11 @@ datos que `clinica-frontend/src/data/mockData.js`, de modo que el front se conec
    docker compose up -d db
    ```
 
-   Para usar otro puerto: `LOCAL_DB_PORT=5444 docker compose up -d db` y `DB_URL=jdbc:postgresql://localhost:5444/clinica`.
+   Para usar otro puerto: `LOCAL_DB_PORT=5444 docker compose up -d db` y `DB_PORT=5444`.
 
-2. **Arrancar la API** en `http://localhost:8080` (Flyway crea el esquema y carga la semilla al iniciar):
+2. **Arrancar la API** en `http://localhost:8080`. En **desarrollo** Flyway crea el esquema `tea_clinica` y carga la semilla
+   al iniciar, porque se activa con `SPRING_FLYWAY_ENABLED=true` (ya lo hace `docker-compose.yml`; con Maven, defínalo en
+   el `.env`; en producción Flyway está apagado):
 
    ```bash
    .\mvnw.cmd spring-boot:run
@@ -209,17 +211,97 @@ Los identificadores de negocio son legibles y coinciden con los del prototipo (`
 
 | Variable | Por defecto | Descripción |
 | --- | --- | --- |
-| `DB_URL` | `jdbc:postgresql://localhost:5433/clinica` | URL JDBC (5433 = puerto publicado por `docker-compose.yml`). |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` | `localhost` / `5433` / `clinica` | La **única** conexión de la API: servidor, puerto y base. En producción, la BD existente de la clínica (5433 = puerto que publica `docker-compose.yml` en desarrollo). |
+| `DB_USER` / `DB_PASSWORD` | `clinica` / `clinica` | Cuenta de la API: solo lectura en `sch_clinica` y lectura/escritura en `tea_clinica` (ver `docs/permisos_bd.sql`). Van solo en `.env` (ignorado por git y por Docker). |
+| `DB_SCHEMA` | `tea_clinica` | Esquema de las tablas `tea_*` (y esquema por defecto de la conexión). Las tablas de la clínica se leen como `sch_clinica.tbl_*`. |
 | `LOCAL_DB_PORT` | `5433` | Puerto del host que publica el contenedor `db` (variable de Docker Compose). |
-| `DB_USER` / `DB_PASSWORD` | `clinica` / `clinica` | Credenciales de PostgreSQL. |
 | `SERVER_PORT` | `8080` | Puerto HTTP. |
-| `APP_JWT_SECRET` | (secreto de desarrollo) | Clave HMAC de al menos 32 bytes. **Cambiar en producción.** |
-| `APP_JWT_EXPIRATION_MINUTES` | `480` | Vigencia del token. |
+| `APP_JWT_SECRET` | (secreto de desarrollo) | Clave de firma de los tokens, de al menos 32 bytes. **Cambiar en producción**: ver [`docs/CONFIGURAR_JWT.md`](docs/CONFIGURAR_JWT.md). |
+| `APP_JWT_EXPIRATION_MINUTES` | `480` | Vigencia del token en minutos. |
 | `APP_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Orígenes permitidos (front en Vite). |
 | `APP_CLINICA_ENABLED` | `true` | `true`: login y agenda salen de la BD de la clínica (solo lectura). `false`: modo local con las tablas `tea_*` y los usuarios semilla. |
-| `CLINICA_DB_HOST` / `CLINICA_DB_PORT` / `CLINICA_DB_NAME` | — / `5433` / — | Servidor, puerto y base de la clínica (`sch_clinica`). |
-| `CLINICA_DB_USER` / `CLINICA_DB_PASSWORD` | — | Credenciales de la BD de la clínica. Van solo en `.env` (ignorado por git y por Docker). |
+| `SPRING_FLYWAY_ENABLED` | `false` | Solo desarrollo y pruebas: `true` hace que la API cree el esquema `tea_clinica` al iniciar con `db/migration` (usuarios y pacientes ficticios). **Nunca con la BD de la clínica.** |
 | `APP_CLINICA_EXIGIR_ACTIVO` | `false` | `true`: además exige `usuario_estado = 1` y `profatencion_espmedica_habilitado = 1`. |
+
+## Instalación en la BD de la clínica (PostgreSQL 9.1)
+
+La API usa **una sola conexión a una sola BD**: la de la clínica, que ya tiene el esquema `sch_clinica` (tablas `tbl_*`).
+Todas las tablas que usa la aplicación son de dos grupos y nada más:
+
+| Esquema | Tablas | Qué hace la API |
+| --- | --- | --- |
+| `sch_clinica` | `tbl_*` de la clínica, que **ya existen** (`docs/sch_clinica_esquema.sql` es su DDL, solo de referencia) | Solo **lee** (login y agenda). Cada consulta va en una transacción de solo lectura y la cuenta solo tiene `SELECT`. |
+| `tea_clinica` | `tea_*` y `tea_*_aud` (26 tablas) que crea `docs/tea_clinica_esquema.sql` | **Lee y escribe**. |
+
+**La API no crea tablas.** Si se arranca sobre una BD sin las tablas `tea_*`, se detiene con `Schema-validation: missing table [...]`
+y no deja nada creado. Los datos de prueba (`db/migration`: usuarios y pacientes ficticios) **nunca** llegan a la BD de la
+clínica: el script de producción solo carga las 4 especialidades y las tablas quedan vacías.
+
+### Paso 1 · una sola vez, el DBA (dos archivos `.sql`)
+
+Con `psql`, `pgAdmin` o `DBeaver`, conectado a la BD de la clínica:
+
+1. **`docs/permisos_bd.sql`** (como superusuario; antes, cambiar `nombre_de_la_bd` y la clave `CAMBIAR_ESTA_CLAVE`).
+   Crea la cuenta `tea_app` (solo `SELECT` sobre `sch_clinica`) y el esquema vacío `tea_clinica` a su nombre.
+2. **`docs/tea_clinica_esquema.sql`** (como `tea_app`). Crea las 26 tablas `tea_*`, sus índices, funciones y triggers, y el
+   catálogo de las 4 especialidades, todo en una transacción (si algo falla no queda nada a medias).
+
+```bash
+psql -h HOST -p PUERTO -U usuario_admin -d nombre_de_la_bd -f docs/permisos_bd.sql
+psql -h HOST -p PUERTO -U tea_app       -d nombre_de_la_bd -v ON_ERROR_STOP=1 -f docs/tea_clinica_esquema.sql
+```
+
+Si las tablas ya existen, el segundo script falla sin cambiar nada. Más adelante, los cambios de estructura se entregan como
+un nuevo `.sql` en `docs/` (y se reflejan también en `db/migration`; ver abajo).
+
+### Paso 2 · producción con Docker: solo se configura el `.env`
+
+En el **servidor donde correrá la API** (el `.env` de una PC de desarrollo apunta a otra BD y no se copia):
+
+1. Copiar `.env.example` como `clinica-backend/.env` y completar los datos de ESA BD: `DB_HOST`, `DB_PORT`, `DB_NAME`,
+   `DB_USER=tea_app`, `DB_PASSWORD`, una `APP_JWT_SECRET` propia ([`docs/CONFIGURAR_JWT.md`](docs/CONFIGURAR_JWT.md)) y
+   `APP_CORS_ORIGINS` con la dirección del frontend.
+2. Levantar solo la API (no crea ninguna BD ni carga datos de prueba):
+
+   ```bash
+   docker compose --profile prod up -d --build      # API en http://SERVIDOR:8080
+   docker compose --profile prod logs -f api-prod   # para ver el arranque
+   ```
+
+3. El frontend se levanta aparte (`clinica-frontend/`) y apunta a esa API.
+
+**Red.** El servidor donde corre Docker debe poder llegar a `DB_HOST:DB_PORT`: ruta o VPN entre las dos redes, firewall abierto
+en ese puerto y, en la BD, `listen_addresses` y una línea en `pg_hba.conf` que acepte la IP del servidor, por ejemplo
+`host  nombre_de_la_bd  tea_app  IP_DEL_SERVIDOR/32  md5`. Comprobación rápida desde el servidor:
+`docker run --rm postgres:16-alpine pg_isready -h DB_HOST -p DB_PORT`. Si la BD solo es accesible por una VPN que está
+configurada en el equipo y no en el servidor, los contenedores tampoco la verán.
+
+El servicio `api-prod` fija `SPRING_FLYWAY_ENABLED=false` y `APP_CLINICA_ENABLED=true` aunque el `.env` tenga otros valores.
+
+### Notas
+
+El script es SQL plano compatible con PostgreSQL 9.1 (`BIGSERIAL`, `EXECUTE PROCEDURE`). La API pagina con
+`LIMIT ? OFFSET ?` (`PostgreSQLLimitOffsetDialect`) porque el 9.1 no admite `FETCH FIRST ? ROWS ONLY`.
+
+**Comprobado** con un PostgreSQL 9.1 real (Testcontainers): `InstalacionEnBdDeLaClinicaTest` repite estos pasos (permisos,
+script con `psql`, API con la cuenta `tea_app`) sobre el DDL real de `sch_clinica` y verifica que las `tbl_*` quedan intactas,
+que la cuenta no puede escribir en la clínica, y que login, agenda y copia de pacientes funcionan;
+`ArranqueSinMigrarTest` verifica que sin las tablas la API no arranca ni crea nada; `TablasDeLaAplicacionTest` fija la
+regla de que solo se usan `sch_clinica.tbl_*` y `tea_*`; `EsquemaDeDesarrolloCoincideConElDeProduccionTest` compara el
+script con las migraciones de desarrollo. `ClinicaApiIntegrationTest` acepta `TEST_PG_IMAGE` para probar otra versión de
+PostgreSQL (las migraciones de `db/migration` usan sintaxis de la 10 en adelante).
+
+**Desarrollo.** `db/migration` (V1–V9, Flyway) solo se usa en desarrollo y pruebas: crea el mismo esquema `tea_clinica` y
+además carga usuarios y pacientes ficticios; las sesiones de prueba no se pueden borrar (trigger de inmutabilidad). Se activa con
+`SPRING_FLYWAY_ENABLED=true` (lo hacen `docker-compose.yml` en `api`/`api-sim` y las pruebas). Si cambia la estructura, hay que
+actualizar `db/migration` **y** `docs/tea_clinica_esquema.sql`: la prueba de comparación falla si no coinciden.
+
+## Zona horaria
+
+La aplicación trabaja siempre en la hora de **Lima** (`America/Lima`, UTC-5, sin horario de verano), sin importar la zona del
+servidor o del contenedor: al arrancar fija la zona por defecto de la JVM (`ClinicaBackendApplication`), "hoy" sale del
+`Clock` de `ClockConfig` (fecha por defecto de ciclos, sesiones y notas, agenda, edad en el reporte PDF) y las fechas de la
+auditoría salen con el desfase `-05:00`.
 
 ## Modo clínica (login y agenda desde la BD real)
 
@@ -230,13 +312,15 @@ Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 
   se verifica en la API con comparación de tiempo constante y el hash nunca sale en una respuesta.
 - **Agenda** (`/agenda`, `/agenda/resumen`): sesiones de `tbl_tratamiento_sesion` del profesional (con receta, orden,
   procedimiento SEGUS y negociación). `asistencia` 0 = programada, 1 = atendida, 2 = cancelada.
-- **Solo lectura reforzada**: el pool abre cada sesión con `default_transaction_read_only=on` y `readOnlyMode=always`.
-  La cuenta de conexión puede tener privilegios de escritura en el servidor, por eso la garantía está en la aplicación; conviene usar
-  una cuenta de solo lectura (SELECT únicamente).
-- **Credenciales**: crear `clinica-backend/.env` con `CLINICA_DB_HOST/PORT/NAME/USER/PASSWORD`.
+- **Solo lectura reforzada**: la API tiene una única conexión (la misma de las tablas `tea_*`), así que la solo lectura de
+  `sch_clinica` se fuerza en dos capas: cada consulta a la clínica corre en una transacción de solo lectura
+  (`BEGIN READ ONLY`: PostgreSQL rechaza INSERT, UPDATE y DELETE) y la cuenta `tea_app` solo tiene `SELECT` sobre `sch_clinica`
+  (`docs/permisos_bd.sql`). Si se usa una cuenta con más privilegios, la primera capa sigue protegiendo.
+- **Credenciales**: `clinica-backend/.env` con `DB_HOST/PORT/NAME/USER/PASSWORD`.
   El archivo está en `.gitignore` y `.dockerignore`; la clave no se escribe en comandos ni en el compose.
 - **Tablas propias**: todo lo que crea el módulo (ciclos, objetivos, sesiones de evolución, GAS, notas…) usa el prefijo
-  `tea_`; el esquema de las 7 tablas del módulo está en `docs/migracion_tablas_modulo.sql`.
+  `tea_`; su esquema está en `docs/tea_clinica_esquema.sql` (ver *Instalación en la BD
+  existente de la clínica*).
 - **Pacientes nuevos → tablas `tea_*`**: el flujo es *inicio sesión → veo mi agenda → lo que falta se copia*. Al consultar
   `/agenda`, el profesional que entra y los pacientes de esa agenda que aún no están en `tea_profesional` / `tea_paciente`
   se copian desde la clínica (mismo código: `id` = `persona_cod`). Cada copia va en su propia transacción y es de "mejor
@@ -267,7 +351,7 @@ Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 
 ### Réplica local de la BD de la clínica (para probar sin la red de la clínica)
 
 ```bash
-docker compose --profile sim up -d --build     # API en :8080 (+ BD local :5433 y réplica de la clínica :5434)
+docker compose --profile sim up -d --build     # API en :8080 (+ réplica de la clínica en :5434, que es su única BD)
 cd ../clinica-frontend && docker compose up -d --build   # pantalla en http://localhost:5173
 ```
 

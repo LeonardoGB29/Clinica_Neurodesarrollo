@@ -15,7 +15,7 @@ public class ClockConfig {
     public static final ZoneId ZONA_CLINICA = ZoneId.of("America/Lima");
 
     @Bean
-    Clock clock() {
+    public Clock clock() {
         return Clock.system(ZONA_CLINICA);
     }
 }

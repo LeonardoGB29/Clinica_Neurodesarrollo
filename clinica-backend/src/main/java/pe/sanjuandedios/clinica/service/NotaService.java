@@ -1,5 +1,6 @@
 package pe.sanjuandedios.clinica.service;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,8 @@ public class NotaService {
     private final OrigenFicha origenFicha;
     private final AutorizacionService autorizacionService;
     private final NotaMapper notaMapper;
+    /** Reloj en la zona de la clínica (America/Lima). */
+    private final Clock clock;
 
     @Transactional(readOnly = true)
     public List<NotaCompartidaDTO> listar(String pacienteId) {
@@ -61,7 +64,7 @@ public class NotaService {
                 .paciente(paciente)
                 .especialidad(autor.getEspecialidad())
                 .profesional(autor)
-                .fecha(request.date() != null ? request.date() : LocalDate.now())
+                .fecha(request.date() != null ? request.date() : LocalDate.now(clock))
                 .texto(request.text().trim())
                 .build();
         return notaMapper.toDto(notaRepository.save(nota));

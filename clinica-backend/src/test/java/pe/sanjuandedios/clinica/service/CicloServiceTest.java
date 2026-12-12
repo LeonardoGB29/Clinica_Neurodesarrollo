@@ -3,10 +3,13 @@ package pe.sanjuandedios.clinica.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +23,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import pe.sanjuandedios.clinica.config.ClockConfig;
 import pe.sanjuandedios.clinica.domain.BancoObjetivo;
 import pe.sanjuandedios.clinica.domain.Ciclo;
 import pe.sanjuandedios.clinica.domain.Especialidad;
@@ -73,6 +77,7 @@ class CicloServiceTest {
     @Mock CicloMapper cicloMapper;
     @Mock ObjetivoMapper objetivoMapper;
     @Mock SesionMapper sesionMapper;
+    @Mock Clock clock;
 
     @InjectMocks CicloService servicio;
 
@@ -82,6 +87,9 @@ class CicloServiceTest {
 
     @BeforeEach
     void setUp() {
+        // 01/01/2026 03:30 UTC = 31/12/2025 22:30 en Lima: en UTC ya es otro día.
+        lenient().when(clock.instant()).thenReturn(Instant.parse("2026-01-01T03:30:00Z"));
+        lenient().when(clock.getZone()).thenReturn(ClockConfig.ZONA_CLINICA);
         to = Especialidad.builder().id("TO").nombre("Terapia Ocupacional").nombreCorto("T. Ocupacional")
                 .colegioProfesional("CTMP").color("#0083A8").orden(1).build();
         profesional = Profesional.builder().id("prof-017").nombres("Lic. María Fernanda Quispe Rojas").iniciales("MQ")
@@ -219,6 +227,23 @@ class CicloServiceTest {
         assertThat(ciclo.getSesionActual()).isEqualTo(5);
         assertThat(ciclo.getEstado()).isEqualTo(EstadoCiclo.ABIERTO);
         verify(resultadoGasRepository, never()).save(any());
+    }
+
+    @Test
+    void sinFechaLaSesionSeRegistraConElDiaDeLimaYNoElDeUtc() {
+        when(cicloRepository.findDetalladoById(CICLO_ID)).thenReturn(Optional.of(ciclo));
+        when(objetivoCicloRepository.findByCicloIdAndActivoTrueOrderByOrdenAsc(CICLO_ID))
+                .thenReturn(List.of(objetivo("obj-1", 1, 10, 80)));
+        when(profesionalRepository.findById("prof-017")).thenReturn(Optional.of(profesional));
+        when(sesionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        RegistrarSesionRequest request = new RegistrarSesionRequest(4, null,
+                Map.of("obj-1", new EvaluacionRequest(6, 10)), "Actividad", "Logro", null);
+
+        servicio.registrarSesion(CICLO_ID, request, TERAPEUTA_TO);
+
+        ArgumentCaptor<Sesion> captor = ArgumentCaptor.forClass(Sesion.class);
+        verify(sesionRepository).save(captor.capture());
+        assertThat(captor.getValue().getFecha()).isEqualTo(LocalDate.of(2025, 12, 31));
     }
 
     @Test

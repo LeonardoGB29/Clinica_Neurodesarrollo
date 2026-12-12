@@ -16,16 +16,18 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import pe.sanjuandedios.clinica.BdDePrueba;
 
 /**
  * Prueba de integración de extremo a extremo contra PostgreSQL 16 real (Testcontainers):
@@ -39,8 +41,12 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 class ClinicaApiIntegrationTest {
 
     @Container
-    @ServiceConnection
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
+    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>(System.getenv().getOrDefault("TEST_PG_IMAGE", "postgres:16-alpine"));
+
+    @DynamicPropertySource
+    static void conexion(DynamicPropertyRegistry registry) {
+        BdDePrueba.conectar(registry, POSTGRES, BdDePrueba.MIGRACIONES_DE_DESARROLLO);
+    }
 
     private static final String PACIENTE = "pac-0231";
     private static final String CICLO_TO = "cic-2026-TO-0231-03";
@@ -581,6 +587,8 @@ class ClinicaApiIntegrationTest {
         assertThat(primera.get("username").asText()).isEqualTo("mquispe");
         assertThat(primera.get("ip").asText()).isNotBlank();
         assertThat(primera.get("modifiedAt").asText()).isEqualTo(primera.get("createdAt").asText());
+        // Las fechas salen con la hora de Lima (UTC-05:00), no en UTC.
+        assertThat(primera.get("createdAt").asText()).endsWith("-05:00");
     }
 
     // ------------------------------------------------------------------ utilidades
