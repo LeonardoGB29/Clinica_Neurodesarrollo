@@ -9,7 +9,6 @@ import org.springframework.transaction.annotation.Transactional;
 import pe.sanjuandedios.clinica.config.ClinicaDeshabilitada;
 import pe.sanjuandedios.clinica.domain.Profesional;
 import pe.sanjuandedios.clinica.domain.Usuario;
-import pe.sanjuandedios.clinica.repository.ProfesionalRepository;
 import pe.sanjuandedios.clinica.repository.UsuarioRepository;
 
 /** Modo local: carga el usuario desde la tabla {@code usuario} y lo enlaza con su profesional (si existe). */
@@ -19,14 +18,13 @@ import pe.sanjuandedios.clinica.repository.UsuarioRepository;
 public class UsuarioDetailsService implements UserDetailsService {
 
     private final UsuarioRepository usuarioRepository;
-    private final ProfesionalRepository profesionalRepository;
 
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String nombreUsuario) {
         Usuario usuario = usuarioRepository.findByNombreUsuarioIgnoreCase(nombreUsuario)
                 .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado: " + nombreUsuario));
-        Profesional profesional = profesionalRepository.findByUsuarioId(usuario.getId()).orElse(null);
+        Profesional profesional = usuario.getProfesional();
         return new UsuarioAutenticado(
                 usuario.getId(),
                 usuario.getNombreUsuario(),

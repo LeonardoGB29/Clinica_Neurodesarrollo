@@ -40,7 +40,8 @@ datos que `clinica-frontend/src/data/mockData.js`, de modo que el front se conec
 
 2. **Arrancar la API** en `http://localhost:8080`. En **desarrollo** Flyway crea el esquema `tea_clinica` y carga la semilla
    al iniciar, porque se activa con `SPRING_FLYWAY_ENABLED=true` (ya lo hace `docker-compose.yml`; con Maven, defínalo en
-   el `.env`; en producción Flyway está apagado):
+   el `.env`; en producción Flyway está apagado). La API **no arranca sin `APP_JWT_SECRET`**: con Maven, ponga en el `.env`
+   una clave propia de 64 caracteres (`openssl rand -hex 32`):
 
    ```bash
    .\mvnw.cmd spring-boot:run
@@ -73,7 +74,7 @@ datos que `clinica-frontend/src/data/mockData.js`, de modo que el front se conec
 | `coordinador` | COORDINADOR | — | Edita cualquier especialidad |
 | `sistemas` | SISTEMAS | — | Solo lectura |
 
-Las credenciales son de desarrollo; en producción se gestionan desde la tabla `tea_usuario` (BCrypt).
+Son usuarios de desarrollo (tabla `tea_usuario`, solo modo local). Con la BD de la clínica los usuarios y claves salen de `sch_clinica.tbl_usuario`.
 
 ### Todo en contenedores (opcional)
 
@@ -202,8 +203,10 @@ Viven en `domain/progreso/ProgresoService` (porte de `progress.js`) y en `servic
 ## Modelo de datos
 
 Todas las tablas propias del módulo llevan el prefijo `tea_` (las de la clínica, `sch_clinica.tbl_*`, solo se leen):
-`tea_especialidad`, `tea_usuario`, `tea_profesional`, `tea_paciente` (diagnósticos en `text[]`), `tea_cita`, `tea_ciclo`, `tea_banco_objetivo`,
-`tea_objetivo_ciclo`, `tea_sesion`, `tea_evaluacion_objetivo`, `tea_resultado_gas`, `tea_nota_compartida`.
+`tea_especialidad`, `tea_profesional`, `tea_paciente` (diagnósticos en `text[]`), `tea_ciclo`, `tea_banco_objetivo`,
+`tea_objetivo_ciclo`, `tea_paso_objetivo`, `tea_sesion`, `tea_evaluacion_objetivo`, `tea_evaluacion_paso`, `tea_resultado_gas`,
+`tea_nota_compartida`, más la auditoría (`tea_revision` y `tea_*_aud`). Solo en el modo local de desarrollo existen además
+`tea_usuario` (login) y `tea_cita` (agenda); con la clínica eso se lee de `tbl_usuario` y `tbl_tratamiento_sesion`.
 Los identificadores de negocio son legibles y coinciden con los del prototipo (`pac-0231`,
 `cic-2026-TO-0231-03`, `obj-1`, `to-001`); los nuevos se generan con secuencias (`obj-101`, `to-101`, `note-101`).
 
@@ -216,8 +219,11 @@ Los identificadores de negocio son legibles y coinciden con los del prototipo (`
 | `DB_SCHEMA` | `tea_clinica` | Esquema de las tablas `tea_*` (y esquema por defecto de la conexión). Las tablas de la clínica se leen como `sch_clinica.tbl_*`. |
 | `LOCAL_DB_PORT` | `5433` | Puerto del host que publica el contenedor `db` (variable de Docker Compose). |
 | `SERVER_PORT` | `8080` | Puerto HTTP. |
-| `APP_JWT_SECRET` | (secreto de desarrollo) | Clave de firma de los tokens, de al menos 32 bytes. **Cambiar en producción**: ver [`docs/CONFIGURAR_JWT.md`](docs/CONFIGURAR_JWT.md). |
+| `APP_JWT_SECRET` | — (**obligatoria**) | Clave de firma de los tokens, de al menos 32 bytes. Sin ella, o con una de las claves escritas en el repositorio, la API no arranca. Ver [`docs/CONFIGURAR_JWT.md`](docs/CONFIGURAR_JWT.md). |
+| `APP_JWT_PERMITIR_SECRETO_DE_DESARROLLO` | `false` | Solo desarrollo: `true` acepta las claves públicas del repositorio (lo usan los perfiles `full` y `sim` de `docker-compose.yml`). **Nunca en producción.** |
 | `APP_JWT_EXPIRATION_MINUTES` | `480` | Vigencia del token en minutos. |
+| `APP_LOGIN_MAX_INTENTOS_USUARIO` / `APP_LOGIN_MAX_INTENTOS_IP` / `APP_LOGIN_VENTANA_MINUTOS` | `5` / `20` / `15` | Logins fallidos permitidos por usuario + IP y por IP dentro de la ventana. Al superarlos el login responde `429` con `Retry-After` hasta que pase la ventana. |
+| `APP_PROXY_IPS` | `127[.]0[.]0[.]1\|0:0:0:0:0:0:0:1\|::1` | Expresión regular con las IP de los proxies de confianza (Nginx). Solo de ellos se acepta `X-Forwarded-For` para saber la IP real del cliente (auditoría y límite de login). Si Nginx corre en otra máquina o contenedor, poner su IP, por ejemplo `10[.]0[.]0[.]5`. |
 | `APP_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Orígenes permitidos (front en Vite). |
 | `APP_CLINICA_ENABLED` | `true` | `true`: login y agenda salen de la BD de la clínica (solo lectura). `false`: modo local con las tablas `tea_*` y los usuarios semilla. |
 | `SPRING_FLYWAY_ENABLED` | `false` | Solo desarrollo y pruebas: `true` hace que la API cree el esquema `tea_clinica` al iniciar con `db/migration` (usuarios y pacientes ficticios). **Nunca con la BD de la clínica.** |
@@ -231,7 +237,7 @@ Todas las tablas que usa la aplicación son de dos grupos y nada más:
 | Esquema | Tablas | Qué hace la API |
 | --- | --- | --- |
 | `sch_clinica` | `tbl_*` de la clínica, que **ya existen** (`docs/sch_clinica_esquema.sql` es su DDL, solo de referencia) | Solo **lee** (login y agenda). Cada consulta va en una transacción de solo lectura y la cuenta solo tiene `SELECT`. |
-| `tea_clinica` | `tea_*` y `tea_*_aud` (26 tablas) que crea `docs/tea_clinica_esquema.sql` | **Lee y escribe**. |
+| `tea_clinica` | `tea_*` y `tea_*_aud` (24 tablas) que crea `docs/tea_clinica_esquema.sql` | **Lee y escribe**. |
 
 **La API no crea tablas.** Si se arranca sobre una BD sin las tablas `tea_*`, se detiene con `Schema-validation: missing table [...]`
 y no deja nada creado. Los datos de prueba (`db/migration`: usuarios y pacientes ficticios) **nunca** llegan a la BD de la
@@ -243,7 +249,7 @@ Con `psql`, `pgAdmin` o `DBeaver`, conectado a la BD de la clínica:
 
 1. **`docs/permisos_bd.sql`** (como superusuario; antes, cambiar `nombre_de_la_bd` y la clave `CAMBIAR_ESTA_CLAVE`).
    Crea la cuenta `tea_app` (solo `SELECT` sobre `sch_clinica`) y el esquema vacío `tea_clinica` a su nombre.
-2. **`docs/tea_clinica_esquema.sql`** (como `tea_app`). Crea las 26 tablas `tea_*`, sus índices, funciones y triggers, y el
+2. **`docs/tea_clinica_esquema.sql`** (como `tea_app`). Crea las 24 tablas `tea_*`, sus índices, funciones y triggers, y el
    catálogo de las 4 especialidades, todo en una transacción (si algo falla no queda nada a medias).
 
 ```bash

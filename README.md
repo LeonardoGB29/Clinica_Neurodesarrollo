@@ -35,7 +35,8 @@ docker compose up -d db
 **2. API** — en `clinica-backend/`. Queda en <http://localhost:8080> (Swagger: <http://localhost:8080/swagger-ui.html>).
 En desarrollo Flyway (activado con `SPRING_FLYWAY_ENABLED=true`, ver `clinica-backend/.env.example`) crea el esquema
 `tea_clinica` y carga los datos de demostración la primera vez. En producción la API **no crea tablas**: el esquema se
-migra a mano (ver `clinica-backend/README.md`).
+migra a mano (ver `clinica-backend/README.md`). La API no arranca sin `APP_JWT_SECRET`: póngala en el `.env` con una clave
+propia (`openssl rand -hex 32`).
 
 ```bash
 .\mvnw.cmd spring-boot:run

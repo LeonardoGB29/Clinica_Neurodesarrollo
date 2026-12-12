@@ -21,7 +21,7 @@ class JwtServiceTest {
     private static final String SECRETO = "a".repeat(40);
 
     private static JwtService servicio(String secreto, long minutos) {
-        return new JwtService(new SeguridadProperties(secreto, minutos));
+        return new JwtService(new SeguridadProperties.Jwt(secreto, minutos, true));
     }
 
     @Test
@@ -30,6 +30,26 @@ class JwtServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("al menos 32 bytes");
         servicio("a".repeat(32), 60);   // 32 bytes exactos sí sirve
+    }
+
+    @Test
+    void sinSecretoLaApiNoArranca() {
+        assertThatThrownBy(() -> new JwtService(new SeguridadProperties.Jwt("", 60, false)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("APP_JWT_SECRET");
+        assertThatThrownBy(() -> new JwtService(new SeguridadProperties.Jwt(null, 60, false)))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void lasClavesPublicasDelRepositorioSoloSeAceptanSiSePermitenExpresamente() {
+        for (String publica : JwtService.SECRETOS_PUBLICOS) {
+            assertThatThrownBy(() -> new JwtService(new SeguridadProperties.Jwt(publica, 60, false)))
+                    .as(publica)
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageContaining("clave pública");
+            new JwtService(new SeguridadProperties.Jwt(publica, 60, true));
+        }
     }
 
     @Test

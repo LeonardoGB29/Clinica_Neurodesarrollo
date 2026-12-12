@@ -1,6 +1,8 @@
 package pe.sanjuandedios.clinica.config;
 
 import javax.sql.DataSource;
+import org.hibernate.cfg.AvailableSettings;
+import org.springframework.boot.autoconfigure.orm.jpa.HibernatePropertiesCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,6 +17,12 @@ class ClinicaDbConfig {
     @Bean
     ClinicaDb clinicaDb(DataSource dataSource) {
         return new ClinicaDb(dataSource);
+    }
+
+    /** Hibernate no exige tea_usuario ni tea_cita: en este modo no se crean (ver TablasSoloModoLocal). */
+    @Bean
+    HibernatePropertiesCustomizer sinTablasDelModoLocal() {
+        return propiedades -> propiedades.put(AvailableSettings.HBM2DDL_FILTER_PROVIDER, new TablasSoloModoLocal());
     }
 
     /** Las contraseñas de la clínica son MD5 hexadecimal; solo se pueden verificar, nunca generar. */

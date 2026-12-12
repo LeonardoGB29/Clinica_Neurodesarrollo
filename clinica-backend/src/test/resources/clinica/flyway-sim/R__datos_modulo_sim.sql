@@ -17,11 +17,11 @@
 --    900007 fespinoza   (TO): NO está sembrado; se guarda al crear la primera ficha (igual que 910006-910008)
 -- ============================================================================
 
-INSERT INTO tea_profesional (id, nombres, iniciales, especialidad_id, colegio, nro_colegiatura, correo, usuario_id) VALUES
-    ('900001', 'Lic. Daniela Huerta Llanos',   'DH', 'TO', 'CTMP', 'SIM-90001', 'dhuerta@ejemplo.invalid', NULL),
-    ('900002', 'Lic. Hugo Cornejo Baldeon',     'HC', 'TL', 'CTMP', 'SIM-90002', 'hcornejo@ejemplo.invalid',  NULL),
-    ('900003', 'Ps. Roxana Tello Arana',        'RT', 'PS', 'CPsP', 'SIM-90003', 'rtello@ejemplo.invalid',   NULL),
-    ('900004', 'Lic. Gonzalo Valdivia Ortiz',   'GV', 'TF', 'CTMP', 'SIM-90004', 'gvaldivia@ejemplo.invalid',   NULL)
+INSERT INTO tea_profesional (id, nombres, iniciales, especialidad_id, colegio, nro_colegiatura, correo) VALUES
+    ('900001', 'Lic. Daniela Huerta Llanos',   'DH', 'TO', 'CTMP', 'SIM-90001', 'dhuerta@ejemplo.invalid'),
+    ('900002', 'Lic. Hugo Cornejo Baldeon',     'HC', 'TL', 'CTMP', 'SIM-90002', 'hcornejo@ejemplo.invalid'),
+    ('900003', 'Ps. Roxana Tello Arana',        'RT', 'PS', 'CPsP', 'SIM-90003', 'rtello@ejemplo.invalid'),
+    ('900004', 'Lic. Gonzalo Valdivia Ortiz',   'GV', 'TF', 'CTMP', 'SIM-90004', 'gvaldivia@ejemplo.invalid')
 ON CONFLICT (id) DO UPDATE SET nombres = EXCLUDED.nombres, iniciales = EXCLUDED.iniciales, correo = EXCLUDED.correo;
 -- 900007 (fespinoza) y los pacientes 910006-910008 NO se siembran a propósito: se guardan en tea_profesional / tea_paciente
 -- recién al crear la ficha (abrir el primer ciclo), que es lo que se prueba con ellos.

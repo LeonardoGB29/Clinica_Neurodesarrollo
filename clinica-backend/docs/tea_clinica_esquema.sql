@@ -15,7 +15,9 @@
 --  * Corre en una sola transacción: si algo falla no queda nada a medias. Si las tablas ya existen, falla sin cambiar nada.
 --  * No toca ninguna tabla de la clínica. Sin datos de prueba: solo el catálogo de las 4 especialidades.
 --  * SQL plano compatible con PostgreSQL 9.1: BIGSERIAL (sin GENERATED ... AS IDENTITY) y EXECUTE PROCEDURE.
---  * 26 tablas, todas con el prefijo tea_: 15 de datos, tea_revision y 11 de auditoría (*_aud).
+--  * 24 tablas, todas con el prefijo tea_: 12 de datos, tea_revision y 11 de auditoría (*_aud).
+--  * El login (tbl_usuario) y la agenda (tbl_tratamiento_sesion) se leen de la clínica: no se crean tea_usuario
+--    ni tea_cita, que solo existen en el modo local de desarrollo.
 -- ============================================================================
 
 BEGIN;
@@ -33,16 +35,6 @@ CREATE TABLE tea_especialidad (
     orden               INTEGER     NOT NULL
 );
 
--- Solo para el modo local (APP_CLINICA_ENABLED=false); con la BD de la clínica el login sale de tbl_usuario.
-CREATE TABLE tea_usuario (
-    id             VARCHAR(40)  PRIMARY KEY,
-    nombre_usuario VARCHAR(60)  NOT NULL UNIQUE,
-    clave_hash     VARCHAR(100) NOT NULL,
-    rol            VARCHAR(20)  NOT NULL CHECK (rol IN ('TERAPEUTA', 'PSICOLOGO', 'COORDINADOR', 'SISTEMAS')),
-    activo         BOOLEAN      NOT NULL DEFAULT TRUE,
-    creado_en      TIMESTAMPTZ  NOT NULL DEFAULT now()
-);
-
 CREATE TABLE tea_profesional (
     id              VARCHAR(40)  PRIMARY KEY,                  -- código de persona de la clínica (persona_cod)
     nombres         VARCHAR(120) NOT NULL,
@@ -51,7 +43,6 @@ CREATE TABLE tea_profesional (
     colegio         VARCHAR(20)  NOT NULL,
     nro_colegiatura VARCHAR(20),
     correo          VARCHAR(120),
-    usuario_id      VARCHAR(40)  UNIQUE REFERENCES tea_usuario (id),
     UNIQUE (colegio, nro_colegiatura)
 );
 
@@ -70,24 +61,6 @@ CREATE TABLE tea_paciente (
     colegio            VARCHAR(120),
     creado_en          TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
-
--- Solo para el modo local; con la BD de la clínica la agenda sale de tbl_tratamiento_sesion.
-CREATE TABLE tea_cita (
-    id              BIGSERIAL    PRIMARY KEY,
-    paciente_id     VARCHAR(40)  NOT NULL REFERENCES tea_paciente (id),
-    profesional_id  VARCHAR(40)  NOT NULL REFERENCES tea_profesional (id),
-    especialidad_id VARCHAR(4)   NOT NULL REFERENCES tea_especialidad (id),
-    fecha           DATE         NOT NULL,
-    hora            TIME         NOT NULL,
-    duracion_min    INTEGER      NOT NULL DEFAULT 45 CHECK (duracion_min BETWEEN 5 AND 240),
-    estado          VARCHAR(12)  NOT NULL DEFAULT 'PROGRAMADA'
-                    CHECK (estado IN ('PROGRAMADA', 'EN_ATENCION', 'ATENDIDA', 'AUSENTE', 'CANCELADA')),
-    creado_en       TIMESTAMPTZ  NOT NULL DEFAULT now(),
-    UNIQUE (profesional_id, fecha, hora)
-);
-CREATE INDEX ix_tea_cita_fecha ON tea_cita (fecha);
-CREATE INDEX ix_tea_cita_profesional_fecha ON tea_cita (profesional_id, fecha);
-CREATE INDEX ix_tea_cita_paciente ON tea_cita (paciente_id);
 
 -- ---------------------------------------------------------------------------
 -- Banco de objetivos por especialidad (reutilizable en futuros ciclos)
@@ -299,7 +272,6 @@ CREATE TABLE tea_profesional_aud (
     colegio         VARCHAR(20),
     nro_colegiatura VARCHAR(20),
     correo          VARCHAR(120),
-    usuario_id      VARCHAR(40),
     rev             BIGINT   NOT NULL REFERENCES tea_revision (id),
     revtype         SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
     PRIMARY KEY (id, rev)

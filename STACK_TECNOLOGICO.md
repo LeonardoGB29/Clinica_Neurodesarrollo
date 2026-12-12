@@ -97,7 +97,7 @@ Clínica San Juan de Dios · Documento de referencia para el equipo de desarroll
 | Tabla | Campos clave | Notas |
 | --- | --- | --- |
 | `especialidad` | id, nombre, colegio_profesional | TO, TL, TF, PS. |
-| `profesional` | id, nombres, especialidad_id, colegio, nro_colegiatura, usuario_id | Datos precargados en la cabecera. |
+| `profesional` | id, nombres, especialidad_id, colegio, nro_colegiatura | Datos precargados en la cabecera. |
 | `paciente` | id, nro_historia, nombres, fecha_nac, sexo, diagnosticos, apoderado, cobertura | |
 | `ciclo` | id, paciente_id, especialidad_id, fecha_inicio, total_sesiones = 12, sesion_actual, estado | Un ciclo activo por paciente y especialidad. |
 | `banco_objetivo` | id, especialidad_id, texto, creado_por | Reutilizable en futuros ciclos. |

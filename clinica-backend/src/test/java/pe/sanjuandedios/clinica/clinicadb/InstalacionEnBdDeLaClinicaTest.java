@@ -104,7 +104,7 @@ class InstalacionEnBdDeLaClinicaTest {
 
         try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), CUENTA, CLAVE)) {
             especialidadesMigradas = contar(c, "tea_especialidad");
-            for (String tabla : List.of("tea_usuario", "tea_profesional", "tea_paciente", "tea_cita", "tea_ciclo",
+            for (String tabla : List.of("tea_profesional", "tea_paciente", "tea_ciclo",
                     "tea_sesion", "tea_banco_objetivo", "tea_nota_compartida", "tea_revision")) {
                 filasDeDatosDePruebaMigradas += contar(c, tabla);
             }
@@ -116,8 +116,9 @@ class InstalacionEnBdDeLaClinicaTest {
         assertThat(tablas(ESQUEMA_CLINICA)).containsExactlyElementsOf(tablasDeLaClinicaAntes).allMatch(t -> t.startsWith("tbl_"));
 
         List<String> modulo = tablas(ESQUEMA_MODULO);
-        assertThat(modulo).filteredOn(t -> t.startsWith("tea_")).hasSize(26)
-                .contains("tea_paciente", "tea_ciclo", "tea_sesion", "tea_revision", "tea_ciclo_aud");
+        assertThat(modulo).filteredOn(t -> t.startsWith("tea_")).hasSize(24)
+                .contains("tea_paciente", "tea_ciclo", "tea_sesion", "tea_revision", "tea_ciclo_aud")
+                .doesNotContain("tea_usuario", "tea_cita");
         assertThat(modulo).allMatch(t -> t.startsWith("tea_"));
         assertThat(tablas("public")).isEmpty();
     }

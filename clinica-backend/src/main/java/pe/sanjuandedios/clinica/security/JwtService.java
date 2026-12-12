@@ -8,8 +8,10 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import javax.crypto.SecretKey;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import pe.sanjuandedios.clinica.config.SeguridadProperties;
 
@@ -20,13 +22,37 @@ public class JwtService {
     private final SecretKey clave;
     private final Duration vigencia;
 
+    /** Claves que están escritas en el repositorio (application.yml anterior, docker-compose, .env.example): son públicas. */
+    static final Set<String> SECRETOS_PUBLICOS = Set.of(
+            "clinica-san-juan-de-dios-neurodesarrollo-jwt-secreto-desarrollo-2026",
+            "cambiar-este-secreto-en-produccion-por-uno-aleatorio-de-32-bytes",
+            "cambiar-por-un-texto-aleatorio-de-al-menos-32-caracteres");
+
+    @Autowired
     public JwtService(SeguridadProperties props) {
-        byte[] bytes = props.secret().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length < 32) {
+        this(props.jwt());
+    }
+
+    JwtService(SeguridadProperties.Jwt jwt) {
+        this.clave = Keys.hmacShaKeyFor(validarSecreto(jwt).getBytes(StandardCharsets.UTF_8));
+        this.vigencia = Duration.ofMinutes(jwt.expirationMinutes());
+    }
+
+    /** La API no arranca sin clave, con una clave corta ni con una de las claves públicas del repositorio. */
+    private static String validarSecreto(SeguridadProperties.Jwt jwt) {
+        String secreto = jwt.secret();
+        if (secreto == null || secreto.isBlank()) {
+            throw new IllegalStateException(
+                    "Falta APP_JWT_SECRET (app.security.jwt.secret). Ver docs/CONFIGURAR_JWT.md.");
+        }
+        if (secreto.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("app.security.jwt.secret debe tener al menos 32 bytes (HS256).");
         }
-        this.clave = Keys.hmacShaKeyFor(bytes);
-        this.vigencia = Duration.ofMinutes(props.expirationMinutes());
+        if (SECRETOS_PUBLICOS.contains(secreto) && !jwt.permitirSecretoDeDesarrollo()) {
+            throw new IllegalStateException("APP_JWT_SECRET es una clave pública del repositorio: genere una propia. "
+                    + "Ver docs/CONFIGURAR_JWT.md.");
+        }
+        return secreto;
     }
 
     /** Genera el token del usuario con sus datos básicos como claims. */

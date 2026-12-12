@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import pe.sanjuandedios.clinica.config.TablasSoloModoLocal;
 
 /**
  * La regla de la aplicación: las únicas tablas que usa son {@code sch_clinica.tbl_*} (las de la clínica, que ya existen
@@ -68,7 +69,9 @@ class TablasDeLaAplicacionTest {
             }
         }
 
-        assertThat(tablasCreadasPor("docs/tea_clinica_esquema.sql")).containsAll(entidades);
+        List<String> deLaClinica = entidades.stream().filter(t -> !TablasSoloModoLocal.TABLAS.contains(t)).toList();
+        assertThat(tablasCreadasPor("docs/tea_clinica_esquema.sql")).containsAll(deLaClinica)
+                .as("tablas que solo usa el modo local").doesNotContainAnyElementsOf(TablasSoloModoLocal.TABLAS);
     }
 
     @Test
@@ -76,7 +79,7 @@ class TablasDeLaAplicacionTest {
         List<String> tablas = tablasCreadasPor("docs/tea_clinica_esquema.sql");
         String script = Files.readString(Path.of("docs/tea_clinica_esquema.sql"));
 
-        assertThat(tablas).hasSize(26).allMatch(t -> t.startsWith("tea_"));
+        assertThat(tablas).hasSize(24).allMatch(t -> t.startsWith("tea_"));
         String sentencias = script.lines().filter(l -> !l.trim().startsWith("--")).collect(Collectors.joining("\n"));
         assertThat(sentencias).contains("SET LOCAL search_path TO tea_clinica;");
         assertThat(sentencias).doesNotContain("sch_clinica").doesNotContainIgnoringCase("DROP ");

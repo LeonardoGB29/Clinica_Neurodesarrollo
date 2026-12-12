@@ -4,7 +4,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import lombok.AllArgsConstructor;
@@ -14,7 +17,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
-/** Credenciales y rol de acceso. Un profesional tiene a lo sumo un usuario. */
+/** Credenciales y rol de acceso del modo local (con la BD de la clínica el login sale de tbl_usuario). */
 @Entity
 @Table(name = "tea_usuario")
 @Getter
@@ -42,6 +45,11 @@ public class Usuario {
     @Builder.Default
     @Column(nullable = false)
     private boolean activo = true;
+
+    /** Profesional vinculado; vacío para coordinación y sistemas. */
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "profesional_id", unique = true)
+    private Profesional profesional;
 
     @CreationTimestamp
     @Column(name = "creado_en", nullable = false, updatable = false)

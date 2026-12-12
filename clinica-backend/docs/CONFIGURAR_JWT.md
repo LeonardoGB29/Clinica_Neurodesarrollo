@@ -8,16 +8,18 @@ API solo comprueba dos cosas: que la **firma** sea válida y que el **usuario** 
 La firma se calcula con una **clave secreta** que solo debe conocer el servidor. **Quien conozca esa clave puede fabricar un
 token de cualquier usuario (incluida la coordinación) sin saber su contraseña.** Por eso:
 
-- En el repositorio hay una clave de **desarrollo** (en `application.yml` y en `docker-compose.yml`). Es pública: **nunca debe
-  usarse en producción**.
-- La API **no se niega a arrancar** con la clave de desarrollo; el cambio es responsabilidad de quien instala. Este manual
-  incluye una comprobación (paso 5) para estar seguro.
+- La clave **no tiene valor por defecto**: si falta `APP_JWT_SECRET`, la API **no arranca**.
+- Las claves escritas en el repositorio (la de `docker-compose.yml`, la de `.env.example` y la que antes traía
+  `application.yml`) son públicas: la API **se niega a arrancar** con ellas, salvo que se defina
+  `APP_JWT_PERMITIR_SECRETO_DE_DESARROLLO=true`, que solo usan los perfiles de desarrollo de `docker-compose.yml`.
+  **Nunca** defina esa variable en producción.
 
 ## 2. Variables
 
 | Variable | Obligatoria | Por defecto | Qué hace |
 | --- | --- | --- | --- |
-| `APP_JWT_SECRET` | **Sí, en producción** | clave de desarrollo (pública) | Clave de firma. Mínimo **32 bytes** (si es más corta, la API no arranca). |
+| `APP_JWT_SECRET` | **Sí** | — | Clave de firma. Mínimo **32 bytes**. Si falta, es más corta o es una clave pública del repositorio, la API no arranca. |
+| `APP_JWT_PERMITIR_SECRETO_DE_DESARROLLO` | No | `false` | Solo desarrollo: acepta las claves públicas del repositorio. **Nunca en producción.** |
 | `APP_JWT_EXPIRATION_MINUTES` | No | `480` (8 horas) | Cuánto dura cada token. Pasado ese tiempo la API responde 401 y hay que iniciar sesión de nuevo. No hay renovación automática. |
 
 Detalles que conviene saber:
@@ -82,8 +84,8 @@ Después de configurarla, **reinicie la API** (el valor se lee solo al arrancar)
 
 ## 5. Comprobar que quedó bien
 
-**a) La API arrancó.** Si el secreto tiene menos de 32 bytes, el arranque falla con
-`app.security.jwt.secret debe tener al menos 32 bytes`.
+**a) La API arrancó.** El arranque falla si falta la clave (`Falta APP_JWT_SECRET`), si tiene menos de 32 bytes
+(`debe tener al menos 32 bytes`) o si es una clave pública del repositorio (`es una clave pública del repositorio`).
 
 **b) El login funciona** y devuelve un `token` (`POST /api/v1/auth/login`).
 
@@ -137,7 +139,9 @@ debe dar `200`.
 
 | Síntoma | Causa probable |
 | --- | --- |
-| La API no arranca: `debe tener al menos 32 bytes` | La clave es corta, quedó vacía o tiene un espacio o un `#` que la cortó. Se usa `APP_JWT_SECRET=` sin comillas ni comentarios. |
+| La API no arranca: `Falta APP_JWT_SECRET` | No se definió la clave, o el `.env` no está en la carpeta desde la que se inicia la API. |
+| La API no arranca: `debe tener al menos 32 bytes` | La clave es corta o tiene un espacio o un `#` que la cortó. Se usa `APP_JWT_SECRET=` sin comillas ni comentarios. |
+| La API no arranca: `es una clave pública del repositorio` | Se copió el valor de ejemplo de `.env.example` o de `docker-compose.yml`. Genere una propia (paso 3). |
 | Todos reciben `401` después de reiniciar | La clave cambió respecto a la anterior (normal: deben iniciar sesión otra vez), o hay dos instancias de la API con claves distintas detrás del mismo servidor. Todas las instancias deben usar la **misma** clave. |
 | La clave del `.env` "no se aplica" | La API se inició desde otra carpeta (el `.env` se busca en la carpeta de trabajo) o hay una variable de entorno `APP_JWT_SECRET` que tiene prioridad. |
 | Después de 8 horas piden iniciar sesión | Es la vigencia (`APP_JWT_EXPIRATION_MINUTES`); no hay renovación automática. |

@@ -17,6 +17,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.MountableFile;
+import pe.sanjuandedios.clinica.config.TablasSoloModoLocal;
 
 /**
  * Hay dos fuentes del esquema de las tablas {@code tea_*}: las migraciones de desarrollo ({@code db/migration}, con
@@ -26,7 +27,7 @@ import org.testcontainers.utility.MountableFile;
  *
  * <p>Diferencias que se ignoran a propósito: la sintaxis de la columna autonumérica ({@code GENERATED ... AS IDENTITY}
  * en desarrollo, {@code BIGSERIAL} en producción por el PostgreSQL 9.1), el prefijo {@code tea_} de las funciones y el
- * historial de Flyway.
+ * historial de Flyway. Tampoco se comparan {@code tea_usuario} ni {@code tea_cita}, que solo existen en el modo local.
  */
 @Testcontainers(disabledWithoutDocker = true)
 @DisplayName("El esquema de desarrollo (db/migration) coincide con el de producción (docs/tea_clinica_esquema.sql)")
@@ -85,7 +86,9 @@ class EsquemaDeDesarrolloCoincideConElDeProduccionTest {
                 "-v", "ON_ERROR_STOP=1", "-f", "/tmp/tea_clinica_esquema.sql");
         assertThat(psql.getExitCode()).as("psql: %s", psql.getStderr()).isZero();
 
-        List<String> desarrollo = esquema("desarrollo");
+        // tea_usuario y tea_cita solo existen en desarrollo (modo local): con la clínica se usan tbl_usuario y la agenda real.
+        List<String> desarrollo = esquema("desarrollo").stream()
+                .filter(l -> TablasSoloModoLocal.TABLAS.stream().noneMatch(l::contains)).toList();
         List<String> produccion = esquema("produccion");
 
         assertThat(desarrollo).hasSizeGreaterThan(200);

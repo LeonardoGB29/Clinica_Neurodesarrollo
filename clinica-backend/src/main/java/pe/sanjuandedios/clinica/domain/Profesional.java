@@ -6,7 +6,6 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
-import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -51,10 +50,6 @@ public class Profesional {
 
     @Column(length = 120)
     private String correo;
-
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "usuario_id", unique = true)
-    private Usuario usuario;
 
     /** Licencia legible para la vista 360°, ej. "CTMP 21877". */
     public String getLicencia() {

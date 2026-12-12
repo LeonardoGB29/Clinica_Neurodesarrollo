@@ -61,11 +61,14 @@ spring:
 
 server:
   port: ${SERVER_PORT:8080}
-  # Tomcat toma la IP del cliente de X-Forwarded-For cuando la petición llega desde una IP privada (rango por
-  # defecto). Detrás de Nginx así se registra la IP real y no la del proxy, pero cualquier equipo de la red interna
-  # puede falsearla enviando esa cabecera. Para impedirlo: que Nginx la sobrescriba con $remote_addr y limitar
-  # server.tomcat.remoteip.internal-proxies a la IP de Nginx.
+  # La IP del cliente se toma de X-Forwarded-For SOLO si la petición llega desde un proxy de confianza
+  # (APP_PROXY_IPS, expresión regular; por defecto solo la misma máquina). Nginx reemplaza esa cabecera con la IP
+  # real, así que la IP que registran la auditoría y el límite de login no se puede falsear. Si Nginx corre en otra
+  # máquina o contenedor, poner su IP en APP_PROXY_IPS (por ejemplo 10[.]0[.]0[.]5).
   forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: ${APP_PROXY_IPS:127[.]0[.]0[.]1|0:0:0:0:0:0:0:1|::1}
 
 app:
   clinica:
@@ -79,9 +82,16 @@ app:
     cache-usuario-segundos: 30
   security:
     jwt:
-      # Mínimo 32 bytes (HS256). En producción usar APP_JWT_SECRET con un valor aleatorio.
-      secret: ${APP_JWT_SECRET:clinica-san-juan-de-dios-neurodesarrollo-jwt-secreto-desarrollo-2026}
+      # Obligatoria y sin valor por defecto: la API no arranca sin APP_JWT_SECRET (mínimo 32 bytes) ni con una de
+      # las claves publicadas en el repositorio, salvo APP_JWT_PERMITIR_SECRETO_DE_DESARROLLO=true (solo desarrollo).
+      secret: ${APP_JWT_SECRET:}
+      permitir-secreto-de-desarrollo: ${APP_JWT_PERMITIR_SECRETO_DE_DESARROLLO:false}
       expiration-minutes: ${APP_JWT_EXPIRATION_MINUTES:480}
+    # Intentos fallidos de login: al superar el máximo en la ventana, se bloquea con 429 hasta que pase la ventana.
+    login:
+      max-intentos-usuario: ${APP_LOGIN_MAX_INTENTOS_USUARIO:5}
+      max-intentos-ip: ${APP_LOGIN_MAX_INTENTOS_IP:20}
+      ventana-minutos: ${APP_LOGIN_VENTANA_MINUTOS:15}
   cors:
     # Origen del front (Vite). Separar varios orígenes con coma.
     allowed-origins: ${APP_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}

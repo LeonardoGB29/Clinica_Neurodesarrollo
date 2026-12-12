@@ -53,6 +53,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problema(HttpStatus.FORBIDDEN, "Acceso denegado", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(DemasiadosIntentosException.class)
+    ResponseEntity<ProblemDetail> demasiadosIntentos(DemasiadosIntentosException ex, HttpServletRequest request) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.segundos()))
+                .body(problema(HttpStatus.TOO_MANY_REQUESTS, "Demasiados intentos", ex.getMessage(), request));
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     ProblemDetail noAutenticado(AuthenticationException ex, HttpServletRequest request) {
         String detalle = switch (ex) {
