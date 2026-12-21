@@ -1,9 +1,11 @@
 import { useCallback, useState } from "react";
 import { useAgenda } from "../../hooks/useAgenda";
 import { monthKey, todayIso } from "../../utils/dates";
+import { isSuperuser } from "../../utils/roles";
 import AppShell from "../layout/AppShell";
 import DayPatients from "./DayPatients";
 import MonthCalendar from "./MonthCalendar";
+import { PatientAgendaResults, PatientAgendaSearchBar } from "./PatientAgendaSearch";
 
 /** Mes visible del calendario a partir de una fecha ISO. */
 const monthOf = (iso) => ({ year: Number(iso.slice(0, 4)), month: Number(iso.slice(5, 7)) - 1 });
@@ -16,6 +18,8 @@ export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatien
   const today = todayIso();
   const [selected, setSelected] = useState(today);
   const [view, setView] = useState(() => monthOf(today));
+  /** Paciente buscado: con texto, el panel derecho muestra sus días con sesión en lugar de los pacientes del día. */
+  const [patientTerm, setPatientTerm] = useState("");
   const { day, counts, reload } = useAgenda({ date: selected, month: monthKey(view.year, view.month), onError });
 
   const shiftMonth = useCallback((delta) => {
@@ -30,11 +34,18 @@ export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatien
     setSelected(today);
   }, [today]);
 
-  // Coordinación y sistemas ven citas de varias especialidades: se indica la de cada una.
-  const showSpecialty = !session.usuario?.specialtyId;
+  const showDay = useCallback((iso) => {
+    setView(monthOf(iso));
+    setSelected(iso);
+    setPatientTerm("");
+  }, []);
+
+  // Neuropediatría y admin ven citas de todas las especialidades: se indica la de cada una.
+  const showSpecialty = isSuperuser(session) || !session.usuario?.specialtyId;
 
   return (
     <AppShell session={session} view="agenda" onNavigate={onNavigate} onLogout={onLogout} crumbs={[{ label: "Agenda" }]}>
+      <PatientAgendaSearchBar term={patientTerm} onSearch={setPatientTerm} />
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,28rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,34rem)]">
         <MonthCalendar
           year={view.year}
@@ -47,14 +58,23 @@ export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatien
           onNext={() => shiftMonth(1)}
           onToday={goToday}
         />
-        <DayPatients
-          date={selected}
-          isToday={selected === today}
-          state={day}
-          onRetry={reload}
-          onOpen={onOpenPatient}
-          showSpecialty={showSpecialty}
-        />
+        {patientTerm ? (
+          <PatientAgendaResults
+            term={patientTerm}
+            onOpen={onOpenPatient}
+            onShowDay={showDay}
+            showSpecialty={showSpecialty}
+          />
+        ) : (
+          <DayPatients
+            date={selected}
+            isToday={selected === today}
+            state={day}
+            onRetry={reload}
+            onOpen={onOpenPatient}
+            showSpecialty={showSpecialty}
+          />
+        )}
       </div>
     </AppShell>
   );

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useShellContext } from "../../hooks/useShellContext";
+import { isAdmin } from "../../utils/roles";
 import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 
@@ -22,6 +23,7 @@ export default function AppShell({ session, view, onNavigate, onLogout, crumbs, 
         onClose={() => setMenuOpen(false)}
         onLogout={onLogout}
         onNavigate={onNavigate}
+        isAdmin={isAdmin(session)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar crumbs={crumbs} onMenu={() => setMenuOpen(true)} />

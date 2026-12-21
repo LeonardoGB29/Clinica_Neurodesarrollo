@@ -21,7 +21,8 @@ import pe.sanjuandedios.clinica.config.ClinicaProperties;
  *       (con INNER JOIN se perdía 1 de 421 sesiones del día medido);</li>
  *   <li>nombres armados en Java (un apellido nulo no anula el nombre) y {@code ORDER BY} por hora.</li>
  * </ul>
- * El profesional se filtra por {@code tratamiento_pacod}, que es {@code prof.persona_cod} de la consulta original.
+ * El profesional se filtra por {@code tratamiento_pacod}, que es {@code prof.persona_cod} de la consulta original. Sin
+ * profesional (superusuarios) se ven las sesiones de todo el centro.
  */
 @Repository
 @ClinicaHabilitada
@@ -37,11 +38,16 @@ public class ClinicaAgendaRepository {
             """;
 
     private static final String FILTRO = """
-            WHERE t.tratamiento_pacod = :percod
-              AND t.tratamiento_emcod IN (:especialidades)
+            WHERE t.tratamiento_emcod IN (:especialidades)
               AND ts.tratamiento_sesion_fprogramada >= :desde
               AND ts.tratamiento_sesion_fprogramada <  :hasta
             """;
+
+    /** Solo las sesiones del profesional. */
+    private static final String DEL_PROFESIONAL = "  AND t.tratamiento_pacod = :percod\n";
+
+    /** Máximo de sesiones que devuelve la búsqueda por paciente. */
+    private static final int MAX_BUSQUEDA = 300;
 
     private static final String SQL_SESIONES = """
             SELECT ts.tratamiento_sesion_cod          AS sesion_cod,
@@ -58,6 +64,7 @@ public class ClinicaAgendaRepository {
                    pac.paciente_hstclinica_cod        AS hc,
                    sd.segus_det_identificador         AS segus_cod,
                    sd.segus_det_dsc                   AS segus_dsc,
+                   prof.persona_cod                   AS prof_cod,
                    prof.persona_apep                  AS prof_apep,
                    prof.persona_apem                  AS prof_apem,
                    prof.persona_nmb1                  AS prof_nmb1,
@@ -71,13 +78,15 @@ public class ClinicaAgendaRepository {
             LEFT JOIN sch_clinica.tbl_ordatencion oa ON oa.ordatencion_cod = rm.recetamed_ordatenciondet_cod
             LEFT JOIN sch_clinica.tbl_segus_det sd ON sd.segus_det_cod = rms.recetamedsegus_segusdet_cod
             LEFT JOIN sch_clinica.tbl_negociacionprecio np ON np.negociacionprecio_cod = oa.ordatencion_negprc_emp_aseg_ncod
-            """ + FILTRO + """
-            ORDER BY ts.tratamiento_sesion_fprogramada, ts.tratamiento_sesion_cod
-            """;
+            """ + FILTRO;
+
+    private static final String ORDEN = "ORDER BY ts.tratamiento_sesion_fprogramada, ts.tratamiento_sesion_cod\n";
 
     private static final String SQL_CONTEO_POR_DIA = """
             SELECT CAST(ts.tratamiento_sesion_fprogramada AS date) AS dia, count(*) AS total
-            """ + FROM_BASICO + FILTRO + """
+            """ + FROM_BASICO + FILTRO;
+
+    private static final String AGRUPADO_POR_DIA = """
             GROUP BY CAST(ts.tratamiento_sesion_fprogramada AS date)
             ORDER BY 1
             """;
@@ -85,18 +94,44 @@ public class ClinicaAgendaRepository {
     private final ClinicaDb db;
     private final ClinicaProperties props;
 
-    /** Sesiones del profesional programadas el {@code dia}, por hora. */
-    public List<SesionAgenda> sesionesDelDia(int personaCod, LocalDate dia) {
-        return db.jdbc().query(SQL_SESIONES, parametros(personaCod, dia, dia.plusDays(1)), (rs, n) -> mapear(rs));
+    /** Sesiones programadas el {@code dia}, por hora: las del profesional o, con {@code null}, las de todo el centro. */
+    public List<SesionAgenda> sesionesDelDia(Integer personaCod, LocalDate dia) {
+        return db.jdbc().query(SQL_SESIONES + delProfesional(personaCod) + ORDEN,
+                parametros(personaCod, dia, dia.plusDays(1)), (rs, n) -> mapear(rs));
     }
 
     /** Cantidad de sesiones por día, para marcar el calendario (solo días con sesiones). */
-    public List<DiaConteo> contarPorDia(int personaCod, LocalDate desde, LocalDate hastaInclusive) {
-        return db.jdbc().query(SQL_CONTEO_POR_DIA, parametros(personaCod, desde, hastaInclusive.plusDays(1)),
+    public List<DiaConteo> contarPorDia(Integer personaCod, LocalDate desde, LocalDate hastaInclusive) {
+        return db.jdbc().query(SQL_CONTEO_POR_DIA + delProfesional(personaCod) + AGRUPADO_POR_DIA,
+                parametros(personaCod, desde, hastaInclusive.plusDays(1)),
                 (rs, n) -> new DiaConteo(rs.getObject("dia", LocalDate.class), rs.getLong("total")));
     }
 
-    private MapSqlParameterSource parametros(int personaCod, LocalDate desde, LocalDate hastaExclusive) {
+    /**
+     * Sesiones entre {@code desde} y {@code hasta} de los pacientes cuyo nombre contiene todas las palabras del texto
+     * (en cualquier orden) o cuya historia clínica es el texto. Máximo {@value #MAX_BUSQUEDA}, por fecha.
+     */
+    public List<SesionAgenda> buscarPorPaciente(Integer personaCod, String texto, LocalDate desde,
+                                                LocalDate hastaInclusive) {
+        MapSqlParameterSource params = parametros(personaCod, desde, hastaInclusive.plusDays(1));
+        String[] palabras = texto.trim().toUpperCase().split("\\s+");
+        StringBuilder porNombre = new StringBuilder();
+        for (int i = 0; i < palabras.length; i++) {
+            porNombre.append(i == 0 ? "" : " AND ").append("upper(coalesce(p.persona_apep, '') || ' ' || ")
+                    .append("coalesce(p.persona_apem, '') || ' ' || coalesce(p.persona_nmb1, '')) LIKE :palabra").append(i);
+            params.addValue("palabra" + i, "%" + palabras[i].replace("%", "").replace("_", "") + "%");
+        }
+        params.addValue("historia", texto.trim());
+        String filtro = "  AND ((" + porNombre + ") OR CAST(pac.paciente_hstclinica_cod AS varchar) = :historia)\n";
+        return db.jdbc().query(SQL_SESIONES + delProfesional(personaCod) + filtro + ORDEN + "LIMIT " + MAX_BUSQUEDA,
+                params, (rs, n) -> mapear(rs));
+    }
+
+    private static String delProfesional(Integer personaCod) {
+        return personaCod == null ? "" : DEL_PROFESIONAL;
+    }
+
+    private MapSqlParameterSource parametros(Integer personaCod, LocalDate desde, LocalDate hastaExclusive) {
         return new MapSqlParameterSource()
                 .addValue("percod", personaCod)
                 .addValue("especialidades", props.especialidades())
@@ -119,6 +154,7 @@ public class ClinicaAgendaRepository {
                 entero(rs, "hc"),
                 rs.getString("segus_cod"),
                 rs.getString("segus_dsc"),
+                rs.getInt("prof_cod"),
                 NombresPersona.completo(rs.getString("prof_apep"), rs.getString("prof_apem"), rs.getString("prof_nmb1")),
                 rs.getInt("esp_cod"),
                 rs.getString("esp_dsc"),

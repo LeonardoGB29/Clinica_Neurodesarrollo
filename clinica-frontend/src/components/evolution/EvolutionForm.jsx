@@ -36,7 +36,7 @@ function TextField({ icon: Icon, id, label, value, onChange, error, placeholder,
 }
 
 /**
- * Formulario estándar de evolución (igual para Ocupacional, Lenguaje, Física y Psicología).
+ * Formulario estándar de evolución (igual para Ocupacional, Lenguaje, Conductual y Aprendizaje).
  */
 export default function EvolutionForm({
   draft,
@@ -77,7 +77,7 @@ export default function EvolutionForm({
               </Badge>
             </p>
             <p className="text-xs text-slate-500">
-              Formulario estándar de evolución · Ocupacional · Lenguaje · Física · Psicología
+              Formulario estándar de evolución · Ocupacional · Lenguaje · Conductual · Aprendizaje
             </p>
           </div>
           <label className="inline-flex items-center gap-2 text-xs text-slate-600">

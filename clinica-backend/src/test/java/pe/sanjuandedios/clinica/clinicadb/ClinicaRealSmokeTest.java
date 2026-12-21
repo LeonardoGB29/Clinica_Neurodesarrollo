@@ -28,7 +28,7 @@ import pe.sanjuandedios.clinica.config.ClinicaProperties;
 @DisplayName("Humo contra la BD real de la clínica (solo lectura)")
 class ClinicaRealSmokeTest {
 
-    private static final List<Integer> ESPECIALIDADES = List.of(96, 116, 119, 122);
+    private static final List<Integer> ESPECIALIDADES = List.of(96, 119, 122);
 
     private static ClinicaDb db;
     private static ClinicaUsuarioRepository usuarios;
@@ -43,7 +43,7 @@ class ClinicaRealSmokeTest {
         String url = "jdbc:postgresql://%s:%s/%s".formatted(System.getenv("DB_HOST"),
                 System.getenv().getOrDefault("DB_PORT", "5433"), System.getenv("DB_NAME"));
         db = new ClinicaDb(new DriverManagerDataSource(url, System.getenv("DB_USER"), System.getenv("DB_PASSWORD")));
-        var props = new ClinicaProperties(true, ESPECIALIDADES, false, 0);
+        var props = new ClinicaProperties(true, ESPECIALIDADES, List.of(), false, 0);
         usuarios = new ClinicaUsuarioRepository(db, props);
         agenda = new ClinicaAgendaRepository(db, props);
         usuario = usuarios.buscarPorCuenta(cuenta).orElse(null);
@@ -62,7 +62,7 @@ class ClinicaRealSmokeTest {
         assertThat(usuario).as("la cuenta de CLINICA_SMOKE_CUENTA debe existir con una especialidad admitida").isNotNull();
 
         assertThat(usuario.personaCod()).isPositive();
-        assertThat(ESPECIALIDADES).contains(usuario.especialidadCod());
+        assertThat(usuario.especialidades()).anyMatch(e -> ESPECIALIDADES.contains(e.codigo()));
         assertThat(usuario.claveMd5()).matches("[0-9a-f]{32}");
         assertThat(usuario.nombreCompleto()).contains(",");
         assertThat(usuario.iniciales()).isNotBlank();
@@ -72,15 +72,6 @@ class ClinicaRealSmokeTest {
     @Test
     void laCuentaInexistenteNoDevuelveNada() {
         assertThat(usuarios.buscarPorCuenta("cuenta-que-no-existe-xyz")).isEmpty();
-    }
-
-    @Test
-    void sinLaEspecialidadDeLaCuentaEnElFiltroNoEntra() {
-        assumeTrue(usuario != null);
-        var otras = ESPECIALIDADES.stream().filter(e -> e != usuario.especialidadCod()).toList();
-        var props = new ClinicaProperties(true, otras, false, 0);
-
-        assertThat(new ClinicaUsuarioRepository(db, props).buscarPorCuenta(cuenta)).isEmpty();
     }
 
     @Test
@@ -94,7 +85,7 @@ class ClinicaRealSmokeTest {
         assertThat(sesiones).isNotEmpty();
         assertThat(sesiones).allSatisfy(s -> {
             assertThat(s.fechaProgramada().toLocalDate()).isEqualTo(dia);
-            assertThat(s.especialidadCod()).isEqualTo(usuario.especialidadCod());
+            assertThat(usuario.tieneEspecialidad(s.especialidadCod())).isTrue();
             assertThat(s.profesionalNombre()).isNotBlank();
         });
         assertThat(sesiones).extracting(SesionAgenda::fechaProgramada).isSorted();
@@ -120,7 +111,7 @@ class ClinicaRealSmokeTest {
         assumeTrue(usuario != null);
         var dia = primerDiaConSesiones();
         assumeFalse(dia == null, "La cuenta no tiene sesiones programadas en los próximos 60 días");
-        var pacientes = new ClinicaPacienteRepository(db, new ClinicaProperties(true, ESPECIALIDADES, false, 0));
+        var pacientes = new ClinicaPacienteRepository(db, new ClinicaProperties(true, ESPECIALIDADES, List.of(), false, 0));
 
         var paciente = pacientes.buscar(agenda.sesionesDelDia(usuario.personaCod(), dia).get(0).pacienteCod()).orElseThrow();
 

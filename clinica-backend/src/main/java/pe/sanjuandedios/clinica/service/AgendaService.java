@@ -16,7 +16,7 @@ import pe.sanjuandedios.clinica.repository.DiaAgendaProjection;
 import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
 
 /**
- * Modo local: agenda de citas desde las tablas propias. Los profesionales ven solo sus citas; coordinación y sistemas
+ * Modo local: agenda de citas desde las tablas propias. Los profesionales ven solo sus citas; los superusuarios
  * (cuentas sin profesional asociado) ven las de todo el centro.
  */
 @Service
@@ -56,5 +56,17 @@ public class AgendaService implements Agenda {
                 ? citaRepository.contarPorDiaDeProfesional(desde, hasta, usuario.getProfesionalId())
                 : citaRepository.contarPorDia(desde, hasta);
         return dias.stream().map(d -> new DiaAgendaDTO(d.getFecha(), d.getTotal())).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CitaDTO> buscarPorPaciente(String texto, UsuarioAutenticado usuario) {
+        if (texto == null || texto.isBlank()) {
+            return List.of();
+        }
+        LocalDate hoy = hoy();
+        return citaRepository.buscarPorPaciente(texto.trim(), hoy.minusDays(BUSQUEDA_DIAS_ATRAS),
+                        hoy.plusDays(BUSQUEDA_DIAS_ADELANTE), usuario.tieneProfesional() ? usuario.getProfesionalId() : null)
+                .stream().map(citaMapper::toDto).toList();
     }
 }

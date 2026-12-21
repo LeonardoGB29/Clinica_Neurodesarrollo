@@ -15,7 +15,8 @@
 --  * Corre en una sola transacción: si algo falla no queda nada a medias. Si las tablas ya existen, falla sin cambiar nada.
 --  * No toca ninguna tabla de la clínica. Sin datos de prueba: solo el catálogo de las 4 especialidades.
 --  * SQL plano compatible con PostgreSQL 9.1: BIGSERIAL (sin GENERATED ... AS IDENTITY) y EXECUTE PROCEDURE.
---  * 24 tablas, todas con el prefijo tea_: 12 de datos, tea_revision y 11 de auditoría (*_aud).
+--  * 12 tablas, todas con el prefijo tea_. Las 7 tablas clínicas que crea o modifica un usuario guardan la
+--    auditoría en 6 columnas: fecha, usuario e IP de quien creó y de quien modificó por última vez.
 --  * El login (tbl_usuario) y la agenda (tbl_tratamiento_sesion) se leen de la clínica: no se crean tea_usuario
 --    ni tea_cita, que solo existen en el modo local de desarrollo.
 -- ============================================================================
@@ -73,6 +74,11 @@ CREATE TABLE tea_banco_objetivo (
     creado_por      VARCHAR(40)  REFERENCES tea_profesional (id),
     activo          BOOLEAN      NOT NULL DEFAULT TRUE,
     creado_en       TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    creado_usuario     VARCHAR(60),
+    creado_ip          VARCHAR(45),
+    modificado_en      TIMESTAMPTZ,
+    modificado_usuario VARCHAR(60),
+    modificado_ip      VARCHAR(45),
     UNIQUE (especialidad_id, texto)
 );
 CREATE SEQUENCE tea_banco_objetivo_seq START WITH 101;
@@ -93,6 +99,11 @@ CREATE TABLE tea_ciclo (
     estado          VARCHAR(10) NOT NULL DEFAULT 'ABIERTO' CHECK (estado IN ('ABIERTO', 'CERRADO')),
     fecha_cierre    DATE,
     creado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    creado_usuario     VARCHAR(60),
+    creado_ip          VARCHAR(45),
+    modificado_en      TIMESTAMPTZ,
+    modificado_usuario VARCHAR(60),
+    modificado_ip      VARCHAR(45),
     CHECK (sesion_actual <= total_sesiones + 1)
 );
 -- Un solo ciclo abierto por paciente y especialidad.
@@ -114,6 +125,11 @@ CREATE TABLE tea_objetivo_ciclo (
     activo            BOOLEAN     NOT NULL DEFAULT TRUE,
     retirado_en       TIMESTAMPTZ,
     creado_en         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    creado_usuario     VARCHAR(60),
+    creado_ip          VARCHAR(45),
+    modificado_en      TIMESTAMPTZ,
+    modificado_usuario VARCHAR(60),
+    modificado_ip      VARCHAR(45),
     CHECK (meta > linea_base)
 );
 -- Con orden en {1,2,3} y único entre los activos, la base de datos garantiza el máximo de 3.
@@ -135,6 +151,11 @@ CREATE TABLE tea_sesion (
     logro          TEXT        NOT NULL,
     observaciones  TEXT,
     registrado_en  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    creado_usuario     VARCHAR(60),
+    creado_ip          VARCHAR(45),
+    modificado_en      TIMESTAMPTZ,
+    modificado_usuario VARCHAR(60),
+    modificado_ip      VARCHAR(45),
     UNIQUE (ciclo_id, numero)
 );
 
@@ -162,7 +183,12 @@ CREATE TABLE tea_paso_objetivo (
     texto             VARCHAR(200) NOT NULL,
     orden             INTEGER      NOT NULL CHECK (orden >= 1),
     activo            BOOLEAN      NOT NULL DEFAULT TRUE,
-    creado_en         TIMESTAMPTZ  NOT NULL DEFAULT now()
+    creado_en         TIMESTAMPTZ  NOT NULL DEFAULT now(),
+    creado_usuario     VARCHAR(60),
+    creado_ip          VARCHAR(45),
+    modificado_en      TIMESTAMPTZ,
+    modificado_usuario VARCHAR(60),
+    modificado_ip      VARCHAR(45)
 );
 CREATE INDEX ix_tea_paso_objetivo_objetivo ON tea_paso_objetivo (objetivo_ciclo_id);
 CREATE SEQUENCE tea_paso_objetivo_seq START WITH 101;
@@ -192,7 +218,12 @@ CREATE TABLE tea_resultado_gas (
     puntaje           INTEGER     NOT NULL CHECK (puntaje BETWEEN 0 AND 100),   -- % con el que se calculó el nivel
     decision          VARCHAR(60) NOT NULL,
     fecha             DATE        NOT NULL,
-    creado_en         TIMESTAMPTZ NOT NULL DEFAULT now()
+    creado_en         TIMESTAMPTZ NOT NULL DEFAULT now(),
+    creado_usuario     VARCHAR(60),
+    creado_ip          VARCHAR(45),
+    modificado_en      TIMESTAMPTZ,
+    modificado_usuario VARCHAR(60),
+    modificado_ip      VARCHAR(45)
 );
 
 -- ---------------------------------------------------------------------------
@@ -205,7 +236,12 @@ CREATE TABLE tea_nota_compartida (
     profesional_id  VARCHAR(40) NOT NULL REFERENCES tea_profesional (id),   -- autor
     fecha           DATE        NOT NULL,
     texto           TEXT        NOT NULL,
-    creado_en       TIMESTAMPTZ NOT NULL DEFAULT now()
+    creado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    creado_usuario     VARCHAR(60),
+    creado_ip          VARCHAR(45),
+    modificado_en      TIMESTAMPTZ,
+    modificado_usuario VARCHAR(60),
+    modificado_ip      VARCHAR(45)
 );
 CREATE INDEX ix_tea_nota_paciente ON tea_nota_compartida (paciente_id, fecha DESC);
 CREATE SEQUENCE tea_nota_compartida_seq START WITH 101;
@@ -233,245 +269,12 @@ CREATE TRIGGER trg_tea_evaluacion_paso_inmutable
     FOR EACH ROW EXECUTE PROCEDURE tea_fn_registro_inmutable();
 
 -- ---------------------------------------------------------------------------
--- Auditoría de versiones (Hibernate Envers): una revisión por cambio (fecha, usuario, IP)
--- y una tabla espejo <tabla>_aud con la versión de cada registro.
--- ---------------------------------------------------------------------------
-CREATE TABLE tea_revision (
-    id      BIGSERIAL   PRIMARY KEY,
-    fecha   TIMESTAMPTZ NOT NULL,
-    usuario VARCHAR(60),
-    ip      VARCHAR(45)
-);
-CREATE INDEX ix_tea_revision_fecha ON tea_revision (fecha DESC);
-
-CREATE TABLE tea_paciente_aud (
-    id                 VARCHAR(40),
-    nro_historia       VARCHAR(30),
-    nombres            VARCHAR(120),
-    iniciales          VARCHAR(4),
-    fecha_nac          DATE,
-    sexo               VARCHAR(1),
-    diagnosticos       TEXT[],
-    apoderado_nombre   VARCHAR(120),
-    apoderado_relacion VARCHAR(40),
-    apoderado_telefono VARCHAR(30),
-    cobertura          VARCHAR(120),
-    colegio            VARCHAR(120),
-    creado_en          TIMESTAMPTZ,
-    rev                BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype            SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_paciente_aud_rev ON tea_paciente_aud (rev);
-
-CREATE TABLE tea_profesional_aud (
-    id              VARCHAR(40),
-    nombres         VARCHAR(120),
-    iniciales       VARCHAR(4),
-    especialidad_id VARCHAR(4),
-    colegio         VARCHAR(20),
-    nro_colegiatura VARCHAR(20),
-    correo          VARCHAR(120),
-    rev             BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype         SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_profesional_aud_rev ON tea_profesional_aud (rev);
-
-CREATE TABLE tea_banco_objetivo_aud (
-    id              VARCHAR(40),
-    especialidad_id VARCHAR(4),
-    texto           VARCHAR(300),
-    creado_por      VARCHAR(40),
-    activo          BOOLEAN,
-    creado_en       TIMESTAMPTZ,
-    pasos           TEXT[],
-    rev             BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype         SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_banco_objetivo_aud_rev ON tea_banco_objetivo_aud (rev);
-
-CREATE TABLE tea_ciclo_aud (
-    id              VARCHAR(40),
-    paciente_id     VARCHAR(40),
-    especialidad_id VARCHAR(4),
-    profesional_id  VARCHAR(40),
-    fecha_inicio    DATE,
-    total_sesiones  INTEGER,
-    sesion_actual   INTEGER,
-    frecuencia      VARCHAR(60),
-    max_objetivos   INTEGER,
-    estado          VARCHAR(10),
-    fecha_cierre    DATE,
-    creado_en       TIMESTAMPTZ,
-    rev             BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype         SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_ciclo_aud_rev ON tea_ciclo_aud (rev);
-
-CREATE TABLE tea_objetivo_ciclo_aud (
-    id                VARCHAR(40),
-    ciclo_id          VARCHAR(40),
-    banco_objetivo_id VARCHAR(40),
-    linea_base        INTEGER,
-    meta              INTEGER,
-    sesion_inicio     INTEGER,
-    orden             INTEGER,
-    activo            BOOLEAN,
-    retirado_en       TIMESTAMPTZ,
-    creado_en         TIMESTAMPTZ,
-    rev               BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype           SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_objetivo_ciclo_aud_rev ON tea_objetivo_ciclo_aud (rev);
-
-CREATE TABLE tea_paso_objetivo_aud (
-    id                VARCHAR(40),
-    objetivo_ciclo_id VARCHAR(40),
-    texto             VARCHAR(200),
-    orden             INTEGER,
-    activo            BOOLEAN,
-    creado_en         TIMESTAMPTZ,
-    rev               BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype           SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_paso_objetivo_aud_rev ON tea_paso_objetivo_aud (rev);
-
-CREATE TABLE tea_sesion_aud (
-    id             BIGINT,
-    ciclo_id       VARCHAR(40),
-    numero         INTEGER,
-    fecha          DATE,
-    profesional_id VARCHAR(40),
-    actividad      TEXT,
-    logro          TEXT,
-    observaciones  TEXT,
-    registrado_en  TIMESTAMPTZ,
-    rev            BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype        SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_sesion_aud_rev ON tea_sesion_aud (rev);
-
-CREATE TABLE tea_evaluacion_objetivo_aud (
-    id                BIGINT,
-    sesion_id         BIGINT,
-    objetivo_ciclo_id VARCHAR(40),
-    aciertos          INTEGER,
-    intentos          INTEGER,
-    rev               BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype           SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_evaluacion_objetivo_aud_rev ON tea_evaluacion_objetivo_aud (rev);
-
-CREATE TABLE tea_evaluacion_paso_aud (
-    id               BIGINT,
-    sesion_id        BIGINT,
-    paso_objetivo_id VARCHAR(40),
-    texto            VARCHAR(200),
-    aciertos         INTEGER,
-    intentos         INTEGER,
-    rev              BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype          SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_evaluacion_paso_aud_rev ON tea_evaluacion_paso_aud (rev);
-
-CREATE TABLE tea_resultado_gas_aud (
-    id                BIGINT,
-    objetivo_ciclo_id VARCHAR(40),
-    nivel             INTEGER,
-    puntaje           INTEGER,
-    decision          VARCHAR(60),
-    fecha             DATE,
-    creado_en         TIMESTAMPTZ,
-    rev               BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype           SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_resultado_gas_aud_rev ON tea_resultado_gas_aud (rev);
-
-CREATE TABLE tea_nota_compartida_aud (
-    id              VARCHAR(40),
-    paciente_id     VARCHAR(40),
-    especialidad_id VARCHAR(4),
-    profesional_id  VARCHAR(40),
-    fecha           DATE,
-    texto           TEXT,
-    creado_en       TIMESTAMPTZ,
-    rev             BIGINT   NOT NULL REFERENCES tea_revision (id),
-    revtype         SMALLINT NOT NULL CHECK (revtype IN (0, 1, 2)),
-    PRIMARY KEY (id, rev)
-);
-CREATE INDEX ix_tea_nota_compartida_aud_rev ON tea_nota_compartida_aud (rev);
-
-CREATE FUNCTION tea_fn_auditoria_inmutable() RETURNS trigger AS $$
-BEGIN
-    RAISE EXCEPTION 'Registro de auditoría % inmutable: no se modifica ni se elimina', TG_TABLE_NAME
-        USING ERRCODE = 'restrict_violation';
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER trg_tea_revision_inmutable
-    BEFORE UPDATE OR DELETE ON tea_revision
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_paciente_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_paciente_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_profesional_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_profesional_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_banco_objetivo_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_banco_objetivo_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_ciclo_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_ciclo_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_objetivo_ciclo_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_objetivo_ciclo_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_paso_objetivo_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_paso_objetivo_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_sesion_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_sesion_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_evaluacion_objetivo_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_evaluacion_objetivo_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_evaluacion_paso_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_evaluacion_paso_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_resultado_gas_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_resultado_gas_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
-CREATE TRIGGER trg_tea_nota_compartida_aud_inmutable
-    BEFORE UPDATE OR DELETE ON tea_nota_compartida_aud
-    FOR EACH ROW EXECUTE PROCEDURE tea_fn_auditoria_inmutable();
-
--- ---------------------------------------------------------------------------
 -- Catálogo de especialidades del módulo (datos de referencia, no de prueba)
 -- ---------------------------------------------------------------------------
 INSERT INTO tea_especialidad (id, nombre, nombre_corto, colegio_profesional, color, orden) VALUES
     ('TO', 'Terapia Ocupacional', 'T. Ocupacional', 'CTMP', '#0083A8', 1),
     ('TL', 'Terapia de Lenguaje', 'T. Lenguaje',    'CTMP', '#6F4FB3', 2),
-    ('TF', 'Terapia Física',      'T. Física',      'CTMP', '#7F9A1C', 3),
-    ('PS', 'Psicología',          'Psicología',     'CPsP', '#C2185B', 4);
+    ('CO', 'Terapia Conductual',     'T. Conductual',  'CPsP', '#C2185B', 3),
+    ('AP', 'Terapia de Aprendizaje', 'T. Aprendizaje', 'CPsP', '#7F9A1C', 4);
 
 COMMIT;

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import * as api from "../api/clinicaApi";
+import { roleLabel } from "../utils/roles";
 
 /**
  * Datos de la barra lateral y superior fuera de la ficha: profesional logueado y su especialidad.
- * Las cuentas sin profesional (coordinación, sistemas) usan un respaldo con su nombre de usuario.
+ * Las cuentas sin profesional (neuropediatría, admin) usan un respaldo con su nombre de usuario y su rol.
  */
 export function useShellContext(session) {
   const [ctx, setCtx] = useState(null);
@@ -25,7 +26,7 @@ export function useShellContext(session) {
           college: "",
           licenseNumber: "",
         },
-        specialty: specialty ?? { name: session.usuario?.rol ?? "Centro", short: session.usuario?.rol ?? "Centro" },
+        specialty: specialty ?? { name: roleLabel(session.usuario?.rol), short: roleLabel(session.usuario?.rol) },
       });
     })();
     return () => {

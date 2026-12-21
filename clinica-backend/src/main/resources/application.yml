@@ -32,13 +32,6 @@ spring:
         # Pagina con LIMIT/OFFSET: la BD de la clínica es PostgreSQL 9.1 y no admite FETCH FIRST ? ROWS ONLY.
         dialect: pe.sanjuandedios.clinica.config.PostgreSQLLimitOffsetDialect
         default_batch_fetch_size: 50
-      # Auditoría de versiones (Hibernate Envers): tablas espejo <tabla>_aud y, en tea_revision, la fecha, el usuario
-      # y la IP de cada cambio (migraciones V8 y V9).
-      org.hibernate.envers:
-        audit_table_suffix: _aud
-        revision_field_name: rev
-        revision_type_field_name: revtype
-        store_data_at_delete: true
   flyway:
     # Flyway es SOLO para desarrollo y pruebas: crea el esquema tea_clinica con usuarios y pacientes ficticios
     # (db/migration) al activarlo con SPRING_FLYWAY_ENABLED=true. Con la BD real NO se usa: la API no crea tablas;
@@ -75,8 +68,11 @@ app:
     # true = usuarios (login) y agenda desde la BD de la clínica, SOLO LECTURA (rama test_real).
     # false = tablas locales del módulo (modo anterior, no necesita VPN).
     enabled: ${APP_CLINICA_ENABLED:true}
-    # Especialidades de la clínica admitidas: 96 Psicología, 116 Terapia Física, 119 T. Lenguaje, 122 T. Ocupacional.
-    especialidades: 96,116,119,122
+    # Especialidades de los terapeutas (tbl_espprofatencion): 96 Psicología (Conductual o Aprendizaje, la asigna el admin),
+    # 119 T. Lenguaje y 122 T. Ocupacional. Neuropediatría entra como superusuario (se reconoce por su descripción).
+    especialidades: 96,119,122
+    # Cuentas de la clínica con rol ADMIN (procesos y sistemas), separadas por coma: ven todo, no modifican.
+    cuentas-admin: ${APP_CLINICA_CUENTAS_ADMIN:}
     # Exige usuario_estado=1 y profatencion_espmedica_habilitado=1 para iniciar sesión (significado por confirmar).
     exigir-activo: ${APP_CLINICA_EXIGIR_ACTIVO:false}
     cache-usuario-segundos: 30

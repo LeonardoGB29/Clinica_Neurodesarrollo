@@ -18,6 +18,7 @@ public record SesionAgenda(
         Integer historiaClinica,
         String segusCod,
         String segusDescripcion,
+        int profesionalCod,
         String profesionalNombre,
         int especialidadCod,
         String especialidadDsc,

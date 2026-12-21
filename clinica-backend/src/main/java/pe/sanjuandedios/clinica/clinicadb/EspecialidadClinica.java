@@ -3,15 +3,19 @@ package pe.sanjuandedios.clinica.clinicadb;
 import java.util.Optional;
 
 /**
- * Especialidades de la clínica ({@code tbl_espprofatencion.espprofatencion_cod}) y su id en la API
- * ({@code specialtyId} del frontend). OJO: 119 es Terapia de Lenguaje y 122 Terapia Ocupacional
- * (el comentario del documento fuente de las consultas los tiene intercambiados).
+ * Especialidades de la clínica ({@code tbl_espprofatencion.espprofatencion_cod}) que usan el módulo y su id en la API.
+ * Psicología no tiene un id fijo: cada psicólogo es de Terapia Conductual ({@code CO}) o de Terapia de Aprendizaje
+ * ({@code AP}) según lo asigne el administrador (la clínica no guarda esa diferencia).
+ * OJO: 119 es Terapia de Lenguaje y 122 Terapia Ocupacional.
  */
 public enum EspecialidadClinica {
-    PSICOLOGIA(96, "PS"),
-    TERAPIA_FISICA(116, "TF"),
+    PSICOLOGIA(96, null),
     TERAPIA_LENGUAJE(119, "TL"),
     TERAPIA_OCUPACIONAL(122, "TO");
+
+    /** Ids de las especialidades en que se divide Psicología. */
+    public static final String CONDUCTUAL = "CO";
+    public static final String APRENDIZAJE = "AP";
 
     private final int codigo;
     private final String idApi;
@@ -25,7 +29,7 @@ public enum EspecialidadClinica {
         return codigo;
     }
 
-    /** Id que usa el frontend ({@code PS}, {@code TF}, {@code TL}, {@code TO}). */
+    /** Id que usa la API ({@code TL}, {@code TO}); {@code null} en Psicología (depende del profesional). */
     public String idApi() {
         return idApi;
     }
@@ -39,8 +43,13 @@ public enum EspecialidadClinica {
         return Optional.empty();
     }
 
-    /** Id de la API para un código; si no está catalogado, el propio código como texto. */
+    /** Id de la API para un código; Psicología como {@code PS} y lo no catalogado como el propio código. */
     public static String idApiDe(int codigo) {
-        return deCodigo(codigo).map(EspecialidadClinica::idApi).orElse(String.valueOf(codigo));
+        return deCodigo(codigo).map(e -> e.idApi != null ? e.idApi : "PS").orElse(String.valueOf(codigo));
+    }
+
+    /** Si la descripción de la clínica corresponde a Neuropediatría. */
+    public static boolean esNeuropediatria(String descripcion) {
+        return descripcion != null && descripcion.toUpperCase().contains("NEUROPEDIATR");
     }
 }

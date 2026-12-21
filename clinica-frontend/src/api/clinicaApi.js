@@ -125,12 +125,26 @@ export const getNotas = (pacienteId) => request(`/pacientes/${enc(pacienteId)}/n
 /**
  * GET /agenda?fecha=YYYY-MM-DD → [{ id, date, time, durationMinutes, status, specialtyId, specialtyName,
  * professionalName, patient: { id, fullName, initials, historyNumber, diagnoses } }] ordenado por hora.
- * Un profesional recibe solo sus citas; coordinación y sistemas, las de todo el centro.
+ * Un terapeuta recibe solo sus citas; neuropediatría y admin, las de todo el centro.
  */
 export const getAgenda = (fecha) => request("/agenda", { query: { fecha } });
 
 /** GET /agenda/resumen?mes=YYYY-MM → [{ date, total }] (solo los días del mes que tienen citas) */
 export const getAgendaResumen = (mes) => request("/agenda/resumen", { query: { mes } });
+
+/**
+ * GET /agenda/paciente?q=texto → citas (misma forma que /agenda) de los pacientes cuyo nombre o historia clínica
+ * coincide, desde 60 días atrás hasta 180 días adelante, por fecha y hora.
+ */
+export const buscarAgendaPorPaciente = (q) => request("/agenda/paciente", { query: { q } });
+
+// ----------------------------------------------------------------- psicólogos (solo admin)
+/** GET /profesionales/psicologos → [{ id, fullName, account, specialtyId: "CO" | "AP" | null }] */
+export const getPsicologos = () => request("/profesionales/psicologos");
+
+/** PUT /profesionales/{id}/especialidad {specialtyId: "CO" | "AP"} → psicólogo actualizado */
+export const asignarEspecialidadPsicologo = (id, specialtyId) =>
+  request(`/profesionales/${enc(id)}/especialidad`, { method: "PUT", body: { specialtyId } });
 
 // ----------------------------------------------------------------- búsqueda de pacientes
 /**

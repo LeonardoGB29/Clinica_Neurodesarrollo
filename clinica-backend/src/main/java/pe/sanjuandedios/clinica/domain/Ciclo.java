@@ -2,6 +2,11 @@ package pe.sanjuandedios.clinica.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EntityListeners;
+import pe.sanjuandedios.clinica.auditoria.Auditoria;
+import pe.sanjuandedios.clinica.auditoria.AuditoriaListener;
+import pe.sanjuandedios.clinica.auditoria.Auditable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
@@ -11,7 +16,6 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,24 +25,20 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.envers.Audited;
-import org.hibernate.envers.RelationTargetAuditMode;
-import org.hibernate.envers.NotAudited;
 
 /**
  * Ciclo terapéutico de un paciente en una especialidad: 12 sesiones (12 semanas),
  * máximo 3 objetivos activos. Solo puede haber un ciclo abierto por paciente y especialidad.
  */
 @Entity
-@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
+@EntityListeners(AuditoriaListener.class)
 @Table(name = "tea_ciclo")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Ciclo {
+public class Ciclo implements Auditable {
 
     public static final int TOTAL_SESIONES_POR_DEFECTO = 12;
     public static final int MAX_OBJETIVOS_POR_DEFECTO = 3;
@@ -87,13 +87,13 @@ public class Ciclo {
     @Column(name = "fecha_cierre")
     private LocalDate fechaCierre;
 
-    @CreationTimestamp
-    @Column(name = "creado_en", nullable = false, updatable = false)
-    private Instant creadoEn;
+    /** Quién creó y modificó el registro, cuándo y desde qué IP (ver AuditoriaListener). */
+    @Embedded
+    @Builder.Default
+    private Auditoria auditoria = new Auditoria();
 
     /** Todos los objetivos del ciclo (activos y retirados). */
     @Builder.Default
-    @NotAudited
     @OneToMany(mappedBy = "ciclo")
     @OrderBy("orden ASC")
     private List<ObjetivoCiclo> objetivos = new ArrayList<>();

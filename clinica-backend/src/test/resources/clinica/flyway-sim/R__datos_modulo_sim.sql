@@ -12,16 +12,15 @@
 --  Resumen (fechas relativas a hoy):
 --    900001 dhuerta (TO): 910001 ciclo con 3 sesiones · 910002 ciclo sin sesiones (para registrar la primera)
 --    900002 hcornejo  (TL): 910001 ciclo con 2 sesiones · 910003 ciclo con 1 sesión
---    900003 rtello   (PS): 910005 ciclo con 1 sesión
---    900004 gvaldivia   (TF): 910005 ciclo con 1 sesión
+--    900003 rtello   (AP, psicóloga con Terapia de Aprendizaje asignada): 910005 ciclo con 1 sesión
+--    900010 pmorales (psicólogo SIN especialidad asignada): no está sembrado; no puede entrar hasta que el admin la asigne
 --    900007 fespinoza   (TO): NO está sembrado; se guarda al crear la primera ficha (igual que 910006-910008)
 -- ============================================================================
 
 INSERT INTO tea_profesional (id, nombres, iniciales, especialidad_id, colegio, nro_colegiatura, correo) VALUES
     ('900001', 'Lic. Daniela Huerta Llanos',   'DH', 'TO', 'CTMP', 'SIM-90001', 'dhuerta@ejemplo.invalid'),
     ('900002', 'Lic. Hugo Cornejo Baldeon',     'HC', 'TL', 'CTMP', 'SIM-90002', 'hcornejo@ejemplo.invalid'),
-    ('900003', 'Ps. Roxana Tello Arana',        'RT', 'PS', 'CPsP', 'SIM-90003', 'rtello@ejemplo.invalid'),
-    ('900004', 'Lic. Gonzalo Valdivia Ortiz',   'GV', 'TF', 'CTMP', 'SIM-90004', 'gvaldivia@ejemplo.invalid')
+    ('900003', 'Ps. Roxana Tello Arana',        'RT', 'AP', 'CPsP', 'SIM-90003', 'rtello@ejemplo.invalid')
 ON CONFLICT (id) DO UPDATE SET nombres = EXCLUDED.nombres, iniciales = EXCLUDED.iniciales, correo = EXCLUDED.correo;
 -- 900007 (fespinoza) y los pacientes 910006-910008 NO se siembran a propósito: se guardan en tea_profesional / tea_paciente
 -- recién al crear la ficha (abrir el primer ciclo), que es lo que se prueba con ellos.
@@ -48,8 +47,7 @@ INSERT INTO tea_ciclo (id, paciente_id, especialidad_id, profesional_id, fecha_i
     ('sim-cic-TO-910002', '910002', 'TO', '900001', CURRENT_DATE,      12, 1, '1 sesión / semana', 3, 'ABIERTO'),
     ('sim-cic-TL-910001', '910001', 'TL', '900002', CURRENT_DATE - 14, 12, 3, '1 sesión / semana', 3, 'ABIERTO'),
     ('sim-cic-TL-910003', '910003', 'TL', '900002', CURRENT_DATE - 7,  12, 2, '1 sesión / semana', 3, 'ABIERTO'),
-    ('sim-cic-PS-910005', '910005', 'PS', '900003', CURRENT_DATE - 7,  12, 2, '1 sesión / semana', 3, 'ABIERTO'),
-    ('sim-cic-TF-910005', '910005', 'TF', '900004', CURRENT_DATE - 7,  12, 2, '1 sesión / semana', 3, 'ABIERTO')
+    ('sim-cic-AP-910005', '910005', 'AP', '900003', CURRENT_DATE - 7,  12, 2, '1 sesión / semana', 3, 'ABIERTO')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO tea_objetivo_ciclo (id, ciclo_id, banco_objetivo_id, linea_base, meta, sesion_inicio, orden) VALUES
@@ -58,8 +56,7 @@ INSERT INTO tea_objetivo_ciclo (id, ciclo_id, banco_objetivo_id, linea_base, met
     ('sim-obj-3', 'sim-cic-TO-910002', 'to-003', 15, 75, 1, 1),
     ('sim-obj-4', 'sim-cic-TL-910001', 'tl-001', 20, 75, 1, 1),
     ('sim-obj-5', 'sim-cic-TL-910003', 'tl-002', 10, 60, 1, 1),
-    ('sim-obj-6', 'sim-cic-PS-910005', 'ps-001', 25, 80, 1, 1),
-    ('sim-obj-7', 'sim-cic-TF-910005', 'tf-001', 20, 70, 1, 1)
+    ('sim-obj-6', 'sim-cic-AP-910005', 'ps-001', 25, 80, 1, 1)
 ON CONFLICT DO NOTHING;
 
 -- ---------------------------------------------------------------------------
@@ -78,10 +75,8 @@ INSERT INTO tea_sesion (ciclo_id, numero, fecha, profesional_id, actividad, logr
      'Responde ¿qué? con apoyo gestual en 5 de 10 intentos.', NULL),
     ('sim-cic-TL-910003', 1, CURRENT_DATE - 7,  '900002', 'Denominación de objetos cotidianos con láminas.',
      'Nombra 6 de 10 objetos con apoyo fonético.', NULL),
-    ('sim-cic-PS-910005', 1, CURRENT_DATE - 7,  '900003', 'Identificación de emociones con tarjetas y juego de roles.',
-     'Reconoce alegría y tristeza en 6 de 10 ocasiones.', 'Coordinar estrategias de regulación con Terapia Ocupacional.'),
-    ('sim-cic-TF-910005', 1, CURRENT_DATE - 7,  '900004', 'Circuito de equilibrio y saltos bipodales.',
-     'Mantiene equilibrio unipodal 3 segundos.', NULL)
+    ('sim-cic-AP-910005', 1, CURRENT_DATE - 7,  '900003', 'Identificación de emociones con tarjetas y juego de roles.',
+     'Reconoce alegría y tristeza en 6 de 10 ocasiones.', 'Coordinar estrategias de regulación con Terapia Ocupacional.')
 ON CONFLICT DO NOTHING;
 
 INSERT INTO tea_evaluacion_objetivo (sesion_id, objetivo_ciclo_id, aciertos, intentos)
@@ -92,8 +87,7 @@ FROM (VALUES
     ('sim-cic-TO-910001', 3, 'sim-obj-1', 5, 10), ('sim-cic-TO-910001', 3, 'sim-obj-2', 5, 10),
     ('sim-cic-TL-910001', 1, 'sim-obj-4', 2, 10), ('sim-cic-TL-910001', 2, 'sim-obj-4', 5, 10),
     ('sim-cic-TL-910003', 1, 'sim-obj-5', 6, 10),
-    ('sim-cic-PS-910005', 1, 'sim-obj-6', 6, 10),
-    ('sim-cic-TF-910005', 1, 'sim-obj-7', 3, 10)
+    ('sim-cic-AP-910005', 1, 'sim-obj-6', 6, 10)
 ) AS v(ciclo, numero, objetivo, aciertos, intentos)
 JOIN tea_sesion s ON s.ciclo_id = v.ciclo AND s.numero = v.numero
 ON CONFLICT DO NOTHING;

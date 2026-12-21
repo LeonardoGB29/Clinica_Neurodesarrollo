@@ -37,4 +37,18 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
     List<DiaAgendaProjection> contarPorDiaDeProfesional(@Param("desde") LocalDate desde,
                                                         @Param("hasta") LocalDate hasta,
                                                         @Param("profesionalId") String profesionalId);
+
+    /** Citas entre dos fechas de los pacientes cuyo nombre contiene el texto o cuya historia clínica es el texto. */
+    @EntityGraph(attributePaths = {"paciente", "profesional", "especialidad"})
+    @Query("""
+            select c from Cita c
+            where c.fecha between :desde and :hasta
+              and (:profesionalId is null or c.profesional.id = :profesionalId)
+              and (upper(c.paciente.nombres) like upper(concat('%', :texto, '%')) or c.paciente.nroHistoria = :texto)
+            order by c.fecha, c.hora, c.id
+            """)
+    List<Cita> buscarPorPaciente(@Param("texto") String texto,
+                                 @Param("desde") LocalDate desde,
+                                 @Param("hasta") LocalDate hasta,
+                                 @Param("profesionalId") String profesionalId);
 }

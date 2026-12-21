@@ -8,14 +8,17 @@ import Button from "../ui/Button";
 const TEST_USERS = [
   { usuario: "mquispe", rol: "T. Ocupacional" },
   { usuario: "cmendoza", rol: "T. Lenguaje" },
-  { usuario: "jsalazar", rol: "T. Física" },
-  { usuario: "acastillo", rol: "Psicología" },
+  { usuario: "jsalazar", rol: "T. Conductual" },
+  { usuario: "acastillo", rol: "T. Aprendizaje" },
+  { usuario: "neuropediatra", rol: "Neuropediatría (solo ver)" },
+  { usuario: "sistemas", rol: "Admin (solo ver)" },
 ];
 const TEST_PASSWORD = "clinica2026";
 
 /**
  * Pantalla de inicio de sesión mínima: POST /auth/login {usuario, clave}.
- * Los errores de la API (401 "Usuario o contraseña incorrectos.", sin conexión…) se muestran debajo del formulario.
+ * Los errores de la API ("El usuario no existe.", "Contraseña incorrecta.", "Usuario no autorizado…", sin conexión…)
+ * se muestran debajo del formulario.
  */
 export default function LoginScreen({ onLogin, notice }) {
   const [usuario, setUsuario] = useState("");

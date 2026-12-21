@@ -4,7 +4,8 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
-import java.util.OptionalInt;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import pe.sanjuandedios.clinica.clinicadb.ClinicaAgendaRepository;
@@ -12,15 +13,16 @@ import pe.sanjuandedios.clinica.clinicadb.EspecialidadClinica;
 import pe.sanjuandedios.clinica.clinicadb.SesionAgenda;
 import pe.sanjuandedios.clinica.config.ClinicaHabilitada;
 import pe.sanjuandedios.clinica.domain.EstadoCita;
+import pe.sanjuandedios.clinica.domain.Profesional;
 import pe.sanjuandedios.clinica.dto.CitaDTO;
 import pe.sanjuandedios.clinica.dto.CitaDTO.PacienteResumenDTO;
 import pe.sanjuandedios.clinica.dto.DiaAgendaDTO;
+import pe.sanjuandedios.clinica.repository.ProfesionalRepository;
 import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
 
 /**
- * Agenda desde la BD de la clínica (solo lectura): las sesiones de tratamiento programadas del profesional
- * autenticado ({@code tbl_tratamiento_sesion}). Cada profesional ve únicamente sus sesiones; en este modo todos los
- * usuarios son profesionales (los que no lo sean no tienen agenda).
+ * Agenda desde la BD de la clínica (solo lectura): las sesiones de tratamiento programadas ({@code tbl_tratamiento_sesion}).
+ * Un terapeuta ve solo sus sesiones; los superusuarios (neuropediatría y admin), las de todo el centro.
  */
 @Service
 @ClinicaHabilitada
@@ -32,54 +34,85 @@ public class AgendaClinicaService implements Agenda {
 
     private final ClinicaAgendaRepository repositorio;
     private final OrigenFicha origenFicha;
+    private final ProfesionalRepository profesionales;
     /** Reloj en la zona horaria de la clínica (ver ClockConfig). */
     private final Clock clock;
 
     @Override
     public List<CitaDTO> citasDelDia(LocalDate fecha, UsuarioAutenticado usuario) {
-        OptionalInt profesional = personaDe(usuario);
-        if (profesional.isEmpty()) {
+        if (!tieneAgenda(usuario)) {
             return List.of();
         }
         LocalDate dia = fecha != null ? fecha : LocalDate.now(clock);
-        List<SesionAgenda> sesiones = repositorio.sesionesDelDia(profesional.getAsInt(), dia);
+        List<SesionAgenda> sesiones = repositorio.sesionesDelDia(personaDe(usuario), dia);
         // Los pacientes nuevos de esta agenda (y el profesional) se copian a las tablas tea_* del módulo.
         origenFicha.registrarAgenda(usuario, sesiones.stream().map(s -> String.valueOf(s.pacienteCod())).distinct().toList());
-        return sesiones.stream().map(AgendaClinicaService::aCita).toList();
+        return aCitas(sesiones);
     }
 
     @Override
     public List<DiaAgendaDTO> resumenDelMes(YearMonth mes, UsuarioAutenticado usuario) {
-        OptionalInt profesional = personaDe(usuario);
-        if (profesional.isEmpty()) {
+        if (!tieneAgenda(usuario)) {
             return List.of();
         }
         YearMonth objetivo = mes != null ? mes : YearMonth.now(clock);
-        return repositorio.contarPorDia(profesional.getAsInt(), objetivo.atDay(1), objetivo.atEndOfMonth()).stream()
+        return repositorio.contarPorDia(personaDe(usuario), objetivo.atDay(1), objetivo.atEndOfMonth()).stream()
                 .map(d -> new DiaAgendaDTO(d.dia(), d.total()))
                 .toList();
     }
 
-    /** Código de persona del profesional (el {@code profesionalId} del usuario en este modo). */
-    private static OptionalInt personaDe(UsuarioAutenticado usuario) {
-        if (usuario == null || !usuario.tieneProfesional()) {
-            return OptionalInt.empty();
+    @Override
+    public List<CitaDTO> buscarPorPaciente(String texto, UsuarioAutenticado usuario) {
+        if (!tieneAgenda(usuario) || texto == null || texto.isBlank()) {
+            return List.of();
+        }
+        LocalDate hoy = LocalDate.now(clock);
+        List<SesionAgenda> sesiones = repositorio.buscarPorPaciente(personaDe(usuario), texto,
+                hoy.minusDays(BUSQUEDA_DIAS_ATRAS), hoy.plusDays(BUSQUEDA_DIAS_ADELANTE));
+        origenFicha.registrarAgenda(usuario, sesiones.stream().map(s -> String.valueOf(s.pacienteCod())).distinct().toList());
+        return aCitas(sesiones);
+    }
+
+    /** Los terapeutas ven su agenda y los superusuarios la del centro; nadie más tiene agenda. */
+    private static boolean tieneAgenda(UsuarioAutenticado usuario) {
+        return usuario != null && (usuario.esSuperusuario() || personaDe(usuario) != null);
+    }
+
+    /** Código de persona del terapeuta (su {@code profesionalId}); {@code null} = todo el centro. */
+    private static Integer personaDe(UsuarioAutenticado usuario) {
+        if (usuario.esSuperusuario() || !usuario.tieneProfesional()) {
+            return null;
         }
         try {
-            return OptionalInt.of(Integer.parseInt(usuario.getProfesionalId()));
+            return Integer.parseInt(usuario.getProfesionalId());
         } catch (NumberFormatException e) {
-            return OptionalInt.empty();
+            return null;
         }
     }
 
-    private static CitaDTO aCita(SesionAgenda s) {
+    /** La especialidad de una sesión de Psicología es la asignada a su psicólogo (Conductual o Aprendizaje). */
+    private List<CitaDTO> aCitas(List<SesionAgenda> sesiones) {
+        List<String> psicologos = sesiones.stream()
+                .filter(s -> s.especialidadCod() == EspecialidadClinica.PSICOLOGIA.codigo())
+                .map(s -> String.valueOf(s.profesionalCod()))
+                .distinct()
+                .toList();
+        Map<String, String> asignadas = psicologos.isEmpty() ? Map.of()
+                : profesionales.findAllById(psicologos).stream()
+                        .collect(Collectors.toMap(Profesional::getId, p -> p.getEspecialidad().getId(), (a, b) -> a));
+        return sesiones.stream().map(s -> aCita(s, asignadas)).toList();
+    }
+
+    private static CitaDTO aCita(SesionAgenda s, Map<String, String> especialidadDePsicologos) {
         return new CitaDTO(
                 (long) s.sesionCod(),
                 s.fechaProgramada().toLocalDate(),
                 s.fechaProgramada().toLocalTime(),
                 s.duracionMin() != null && s.duracionMin() > 0 ? s.duracionMin() : DURACION_POR_DEFECTO,
                 estadoDe(s.asistencia()).toApi(),
-                EspecialidadClinica.idApiDe(s.especialidadCod()),
+                s.especialidadCod() == EspecialidadClinica.PSICOLOGIA.codigo()
+                        ? especialidadDePsicologos.getOrDefault(String.valueOf(s.profesionalCod()), "PS")
+                        : EspecialidadClinica.idApiDe(s.especialidadCod()),
                 s.especialidadDsc(),
                 s.profesionalNombre(),
                 new PacienteResumenDTO(

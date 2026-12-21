@@ -130,6 +130,7 @@ services:
       APP_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
       TZ: America/Lima
       APP_CLINICA_ENABLED: "true"
+      APP_CLINICA_CUENTAS_ADMIN: procesos
       # Solo desarrollo: migra al iniciar con datos ficticios del módulo (pacientes, profesionales y ciclos tea_*) con los
       # mismos códigos que la réplica de la clínica. Es la carpeta que usan las pruebas; se monta solo aquí, nunca viaja en el jar.
       SPRING_FLYWAY_ENABLED: "true"

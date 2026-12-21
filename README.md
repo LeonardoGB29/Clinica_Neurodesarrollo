@@ -2,7 +2,7 @@
 
 **Centro de Neurodesarrollo (TEA/TDAH) · Clínica San Juan de Dios**
 
-Ficha de evolución digital para las cuatro terapias del centro (Ocupacional, Lenguaje, Física y Psicología).
+Ficha de evolución digital para las cuatro terapias del centro (Ocupacional, Lenguaje, Conductual y Aprendizaje).
 Cada profesional trabaja un **ciclo de 12 sesiones** con **máximo 3 objetivos**, registra en cada sesión la tasa
 de éxito de cada objetivo (aciertos / intentos → %), sigue el progreso acumulado en un dashboard, obtiene la
 **escala GAS** (-2 … +2) al cierre del ciclo para decidir si sube, mantiene o baja la carga, y consulta en una
@@ -55,7 +55,8 @@ npm run dev
 ```
 
 Ingresar con **`mquispe` / `clinica2026`** (Terapia Ocupacional): se abre la ficha del paciente de demostración
-en la sesión 4 de 12. Con la misma clave: `cmendoza` (Lenguaje), `jsalazar` (Física), `acastillo` (Psicología).
+en la sesión 4 de 12. Con la misma clave: `cmendoza` (Lenguaje), `jsalazar` (Conductual), `acastillo` (Aprendizaje),
+`neuropediatra` y `sistemas` (ven todo en solo lectura).
 
 ## Qué probar?
 
@@ -89,24 +90,22 @@ docker compose up -d db
 
 Luego arrancar la API otra vez (Flyway vuelve a cargar la semilla).
 
-## Auditoría de versiones
+## Auditoría
 
-Cada cambio en los datos del módulo (pacientes, profesionales, banco de objetivos, ciclos, objetivos, pasos, sesiones,
-evaluaciones, GAS y notas) queda versionado con Hibernate Envers (migraciones `V8__auditoria_versiones.sql` y
-`V9__auditoria_simplificada.sql`). De cada cambio solo se guarda **usuario**, **IP** y **fecha**:
+Las 7 tablas clínicas que crea o cambia un terapeuta (`tea_banco_objetivo`, `tea_ciclo`, `tea_objetivo_ciclo`,
+`tea_paso_objetivo`, `tea_sesion`, `tea_resultado_gas`, `tea_nota_compartida`) guardan 6 columnas:
 
-- `tea_revision`: una fila por cambio con la **fecha**, el **usuario** (nombre) y la **IP**.
-- `<tabla>_aud`: copia del registro en cada versión (`revtype` 0 creado, 1 modificado, 2 eliminado). La fecha de la
-  primera versión es la **fecha de creación** y la de la última, la **fecha de modificación**.
-- Las tablas de auditoría son de solo inserción (un disparador impide modificarlas o borrarlas).
+- `creado_en`, `creado_usuario`, `creado_ip`: fecha, usuario e IP de quien creó el registro.
+- `modificado_en`, `modificado_usuario`, `modificado_ip`: lo mismo de quien lo modificó por última vez.
 
-Consulta (solo COORDINADOR y SISTEMAS):
+Los datos del paciente y del profesional vienen de la clínica y no se auditan aquí. En `tea_sesion` la fecha de
+creación es `registrado_en` y nunca hay modificación (la sesión guardada no se puede cambiar).
 
-- `GET /api/v1/auditoria/{entidad}/{id}`: versiones 1..N de un registro; cada una con `username`, `ip`, `createdAt`
-  (fecha de creación) y `modifiedAt` (fecha de esa modificación).
-  `entidad`: `paciente`, `profesional`, `banco-objetivo`, `ciclo`, `objetivo`, `paso`, `sesion`,
-  `evaluacion-objetivo`, `evaluacion-paso`, `resultado-gas`, `nota`.
-  Las fechas salen con la hora de Lima (`-05:00`).
+## Roles
+
+- **Terapeuta** (Ocupacional, Lenguaje, Conductual, Aprendizaje): llena la evolución de su especialidad.
+- **Neuropediatra** y **Admin** (procesos y sistemas): ven toda la evolución del niño, sin editar. Admin además asigna
+  a cada psicólogo su terapia (Conductual o Aprendizaje) en *Profesionales*.
 
 En la base de la clínica estas tablas las crea, a mano y una sola vez, el script `clinica-backend/docs/tea_clinica_esquema.sql`
 en el esquema `tea_clinica` (ver *Instalación en la BD de la clínica* en `clinica-backend/README.md`). La API no crea tablas.

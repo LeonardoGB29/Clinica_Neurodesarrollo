@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -87,19 +88,38 @@ class ClinicaFuenteIntegrationTest {
     }
 
     @Test
-    void psicologiaTieneRolPsicologoYElCodigo96SeMapeaAPS() {
+    void laPsicologaEntraComoTerapeutaConLaEspecialidadQueLeAsignaronEnElModulo() {
         JsonNode usuario = login("rtello", CLAVE).getBody().get("usuario");
 
-        assertThat(usuario.get("rol").asText()).isEqualTo("PSICOLOGO");
-        assertThat(usuario.get("specialtyId").asText()).isEqualTo("PS");
+        assertThat(usuario.get("rol").asText()).isEqualTo("TERAPEUTA");
+        assertThat(usuario.get("specialtyId").asText()).isEqualTo("AP");
     }
 
     @Test
-    void lasCuatroEspecialidadesSeMapeanALosIdsDelFrontend() {
+    void elPsicologoSinEspecialidadAsignadaNoRecibeToken() {
+        ResponseEntity<JsonNode> r = login("pmorales", CLAVE);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(r.getBody().get("detail").asText()).contains("Conductual o de Aprendizaje");
+        assertThat(r.getBody().has("token")).isFalse();
+    }
+
+    @Test
+    void neuropediatriaYAdminSonSuperusuariosSinEspecialidad() {
+        JsonNode neuro = login("nrivas", CLAVE).getBody().get("usuario");
+        JsonNode admin = login("procesos", CLAVE).getBody().get("usuario");
+
+        assertThat(neuro.get("rol").asText()).isEqualTo("NEUROPEDIATRA");
+        assertThat(admin.get("rol").asText()).isEqualTo("ADMIN");
+        assertThat(neuro.get("specialtyId").isNull()).isTrue();
+        assertThat(admin.get("profesionalId").isNull()).isTrue();
+    }
+
+    @Test
+    void lasEspecialidadesSeMapeanALosIdsDelFrontend() {
         assertThat(login("hcornejo", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("TL");   // 119
         assertThat(login("dhuerta", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("TO");  // 122
-        assertThat(login("gvaldivia", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("TF");    // 116
-        assertThat(login("rtello", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("PS");    // 96
+        assertThat(login("rtello", CLAVE).getBody().at("/usuario/specialtyId").asText()).isEqualTo("AP");    // 96 + asignación
     }
 
     @Test
@@ -121,22 +141,25 @@ class ClinicaFuenteIntegrationTest {
         ResponseEntity<JsonNode> r = login("dhuerta", "otra-clave");
 
         assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(r.getBody().get("detail").asText()).contains("incorrectos");
+        assertThat(r.getBody().get("detail").asText()).isEqualTo("Contraseña incorrecta.");
     }
 
     @Test
-    void cuentaInexistenteResponde401() {
-        assertThat(login("no-existe", CLAVE).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    void cuentaInexistenteResponde401UsuarioNoExiste() {
+        ResponseEntity<JsonNode> r = login("no-existe", CLAVE);
+
+        assertThat(r.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(r.getBody().get("detail").asText()).isEqualTo("El usuario no existe.");
     }
 
     @Test
-    void cuentaConEspecialidadNoAdmitidaResponde401() {
-        assertThat(login("klanda", CLAVE).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-    }
+    void otraEspecialidadResponde403UsuarioNoAutorizado() {
+        for (String cuenta : List.of("klanda", "sinesp", "gvaldivia")) {
+            ResponseEntity<JsonNode> r = login(cuenta, CLAVE);
 
-    @Test
-    void cuentaSinEspecialidadResponde401() {
-        assertThat(login("sinesp", CLAVE).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(r.getStatusCode()).as(cuenta).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(r.getBody().get("detail").asText()).as(cuenta).startsWith("Usuario no autorizado");
+        }
     }
 
     @Test

@@ -6,6 +6,8 @@ import { normalizeSpaces } from "../utils/text";
 import { successRate } from "../utils/progress";
 
 const EMPTY_EVALUATION = { hits: "", total: "10" };
+/** Los subobjetivos (pasos) empiezan en cero: así cada paso aparece y se registra en todas las sesiones. */
+const EMPTY_STEP_EVALUATION = { hits: "0", total: "10" };
 /** Espera antes de enviar el PATCH de línea base / meta mientras el usuario sigue escribiendo. */
 const PATCH_DEBOUNCE_MS = 600;
 
@@ -20,7 +22,7 @@ function buildDraft(sessionNumber, objectives) {
   });
   const stepEvaluations = {};
   stepIdsOf(objectives).forEach((id) => {
-    stepEvaluations[id] = { ...EMPTY_EVALUATION };
+    stepEvaluations[id] = { ...EMPTY_STEP_EVALUATION };
   });
   return {
     number: sessionNumber,
@@ -42,7 +44,7 @@ function syncDraftObjectives(draft, objectives) {
   });
   const stepEvaluations = {};
   stepIdsOf(objectives).forEach((id) => {
-    stepEvaluations[id] = draft.stepEvaluations?.[id] ?? { ...EMPTY_EVALUATION };
+    stepEvaluations[id] = draft.stepEvaluations?.[id] ?? { ...EMPTY_STEP_EVALUATION };
   });
   return { ...draft, evaluations, stepEvaluations };
 }
@@ -81,7 +83,11 @@ const isNoOpenCycle = (err) => err instanceof ApiError && err.status === 404;
  * @param {(message: string, error?: unknown) => void} [options.onError]
  *        Errores de operaciones en segundo plano (p. ej. el PATCH de línea base / meta).
  */
-export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
+/**
+ * `readOnly`: neuropediatría y admin ven la ficha de cualquier especialidad sin editarla
+ * (no tienen profesional ni banco de objetivos propios).
+ */
+export function useClinicalRecord({ patientId, specialtyId, readOnly = false, onError } = {}) {
   const [status, setStatus] = useState("loading"); // loading | ready | no-cycle | error
   const [error, setError] = useState(null);
   const [data, setData] = useState(null);
@@ -118,12 +124,12 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
       try {
         if (!specialtyId) {
           throw new Error(
-            "El usuario no tiene una especialidad asociada. Inicia sesión como terapeuta o psicólogo para abrir la ficha de evolución."
+            "El usuario no tiene una especialidad asociada. Inicia sesión como terapeuta para abrir la ficha de evolución."
           );
         }
         const [professional, specialtiesList, patient, cycleDto, bank, otherSpecialties, sharedNotes] =
           await Promise.all([
-            api.getProfesionalActual(),
+            readOnly ? api.getProfesionalActual().catch(() => null) : api.getProfesionalActual(),
             api.getEspecialidades(),
             api.getPaciente(patientId),
             // null = sin ciclo abierto (404); cualquier otro error sí interrumpe la carga.
@@ -131,7 +137,7 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
               if (isNoOpenCycle(err)) return null;
               throw err;
             }),
-            api.getBancoObjetivos(specialtyId),
+            readOnly ? [] : api.getBancoObjetivos(specialtyId),
             api.getVista360(patientId),
             api.getNotas(patientId),
           ]);
@@ -167,7 +173,7 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
     return () => {
       active = false;
     };
-  }, [patientId, specialtyId, reloadKey]);
+  }, [patientId, specialtyId, readOnly, reloadKey]);
 
   // Al desmontar se descartan los PATCH pendientes.
   useEffect(() => {
@@ -469,7 +475,7 @@ export function useClinicalRecord({ patientId, specialtyId, onError } = {}) {
             ...prev,
             stepEvaluations: {
               ...prev.stepEvaluations,
-              [stepId]: { ...(prev.stepEvaluations?.[stepId] ?? EMPTY_EVALUATION), ...patch },
+              [stepId]: { ...(prev.stepEvaluations?.[stepId] ?? EMPTY_STEP_EVALUATION), ...patch },
             },
           }
         : prev

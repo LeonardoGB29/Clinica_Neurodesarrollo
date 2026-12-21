@@ -16,6 +16,7 @@ import org.junit.jupiter.api.TestMethodOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -55,6 +56,9 @@ class ClinicaApiIntegrationTest {
     @Autowired
     TestRestTemplate rest;
 
+    @Autowired
+    JdbcTemplate jdbc;
+
     // ------------------------------------------------------------------ autenticación
 
     @Test
@@ -78,7 +82,7 @@ class ClinicaApiIntegrationTest {
                 Map.of("usuario", "mquispe", "clave", "incorrecta"), JsonNode.class);
 
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(respuesta.getBody().get("detail").asText()).contains("incorrectos");
+        assertThat(respuesta.getBody().get("detail").asText()).isEqualTo("Contraseña incorrecta.");
     }
 
     @Test
@@ -205,7 +209,7 @@ class ClinicaApiIntegrationTest {
         JsonNode vista = get("/api/v1/pacientes/" + PACIENTE + "/vista-360").getBody();
 
         assertThat(vista).hasSize(3);
-        assertThat(vista).extracting(n -> n.get("specialtyId").asText()).containsExactly("TL", "TF", "PS");
+        assertThat(vista).extracting(n -> n.get("specialtyId").asText()).containsExactly("TL", "CO", "AP");
 
         JsonNode tl = vista.get(0);
         assertThat(tl.get("professionalName").asText()).isEqualTo("Lic. Carla Mendoza Paredes");
@@ -232,7 +236,7 @@ class ClinicaApiIntegrationTest {
         JsonNode notas = get("/api/v1/pacientes/" + PACIENTE + "/notas").getBody();
         assertThat(notas).hasSize(3);
         assertThat(notas.get(0).get("id").asText()).isEqualTo("note-1");
-        assertThat(notas.get(0).get("specialtyId").asText()).isEqualTo("PS");
+        assertThat(notas.get(0).get("specialtyId").asText()).isEqualTo("AP");
         assertThat(notas.get(0).get("date").asText()).isEqualTo("2026-10-14");
 
         JsonNode especialidades = get("/api/v1/especialidades").getBody();
@@ -250,7 +254,7 @@ class ClinicaApiIntegrationTest {
         assertThat(banco).hasSize(10);
         assertThat(banco.get(0).get("id").asText()).isEqualTo("to-001");
         assertThat(banco.get(0).get("text").asText()).isEqualTo("Agarrar el lápiz con pinza trípode");
-        assertThat(get("/api/v1/banco-objetivos?especialidad=PS").getBody()).hasSize(7);
+        assertThat(get("/api/v1/banco-objetivos?especialidad=AP").getBody()).hasSize(7);
     }
 
     // ------------------------------------------------------------------ escrituras y reglas de negocio
@@ -416,11 +420,12 @@ class ClinicaApiIntegrationTest {
     @Test
     @Order(28)
     void cierraUnCicloYPersisteElGasDefinitivo() {
-        // El ciclo de TF lo cierra la coordinación (cierre anticipado)
-        String tokenCoordinador = rest.postForEntity("/api/v1/auth/login",
-                Map.of("usuario", "coordinador", "clave", "clinica2026"), JsonNode.class).getBody().get("token").asText();
+        // El ciclo de Terapia Conductual (antes TF) lo cierra su terapeuta (cierre anticipado); neuropediatría solo puede verlo.
         HttpHeaders cabeceras = new HttpHeaders();
-        cabeceras.setBearerAuth(tokenCoordinador);
+        cabeceras.setBearerAuth(tokenDe("neuropediatra"));
+        assertThat(rest.exchange("/api/v1/ciclos/cic-2026-TF-0231-01/cierre", HttpMethod.POST,
+                new HttpEntity<>(cabeceras), JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        cabeceras.setBearerAuth(tokenDe("jsalazar"));
 
         ResponseEntity<JsonNode> cierre = rest.exchange("/api/v1/ciclos/cic-2026-TF-0231-01/cierre", HttpMethod.POST,
                 new HttpEntity<>(cabeceras), JsonNode.class);
@@ -439,7 +444,7 @@ class ClinicaApiIntegrationTest {
                 new HttpEntity<>(Map.of("evaluations", Map.of("tf-obj-1", Map.of("hits", 5, "total", 10)),
                         "activity", "x", "achievement", "y"), cabeceras), JsonNode.class);
         assertThat(sesion.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(get("/api/v1/pacientes/" + PACIENTE + "/ciclos?especialidad=TF").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(get("/api/v1/pacientes/" + PACIENTE + "/ciclos?especialidad=CO").getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(get("/api/v1/pacientes/" + PACIENTE + "/vista-360").getBody()).hasSize(2);
     }
 
@@ -504,13 +509,11 @@ class ClinicaApiIntegrationTest {
 
     @Test
     @Order(33)
-    void agendaSinFechaUsaHoyYCoordinacionVeTodoElCentro() {
+    void agendaSinFechaUsaHoyYNeuropediatriaVeTodoElCentro() {
         assertThat(get("/api/v1/agenda").getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        ResponseEntity<JsonNode> login = rest.postForEntity("/api/v1/auth/login",
-                Map.of("usuario", "coordinador", "clave", "clinica2026"), JsonNode.class);
         HttpHeaders cabeceras = new HttpHeaders();
-        cabeceras.setBearerAuth(login.getBody().get("token").asText());
+        cabeceras.setBearerAuth(tokenDe("neuropediatra"));
         JsonNode citas = rest.exchange("/api/v1/agenda?fecha=" + diaHabilConCitas(), HttpMethod.GET,
                 new HttpEntity<>(cabeceras), JsonNode.class).getBody();
 
@@ -564,31 +567,53 @@ class ClinicaApiIntegrationTest {
         assertThat(buscar("%").getBody()).isEmpty();
     }
 
-    // ------------------------------------------------------------------ auditoría de versiones
+    // ------------------------------------------------------------------ agenda por paciente y auditoría
 
     @Test
     @Order(38)
-    void soloCoordinacionYSistemasConsultanLaAuditoria() {
-        assertThat(get("/api/v1/auditoria/paciente/" + PACIENTE).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    void laAgendaSeFiltraPorPacienteConNombreOHistoria() {
+        JsonNode porNombre = rest.exchange("/api/v1/agenda/paciente?q={q}", HttpMethod.GET, new HttpEntity<>(auth()),
+                JsonNode.class, "mateo").getBody();
+
+        assertThat(porNombre).isNotEmpty().allSatisfy(c -> {
+            assertThat(c.at("/patient/fullName").asText()).containsIgnoringCase("mateo");
+            assertThat(c.get("specialtyId").asText()).isEqualTo("TO");
+        });
+        assertThat(porNombre).extracting(c -> c.get("date").asText() + c.get("time").asText()).isSorted();
+        assertThat(get("/api/v1/agenda/paciente?q=zzzz").getBody()).isEmpty();
     }
 
     @Test
     @Order(39)
-    void auditoriaMuestraSoloUsuarioIpYFechasDeCreacionYModificacion() {
+    void laAuditoriaGuardaFechaUsuarioEIpDeQuienCreaYDeQuienModifica() {
         String id = post("/api/v1/banco-objetivos", Map.of("text", "Entregar un objeto al pedírselo"))
                 .getBody().get("id").asText();
+        Map<String, Object> creado = jdbc.queryForMap("SELECT * FROM tea_banco_objetivo WHERE id = ?", id);
 
-        JsonNode versiones = comoCoordinador("/api/v1/auditoria/banco-objetivo/" + id).getBody();
+        assertThat(creado.get("creado_en")).isNotNull();
+        assertThat(creado.get("creado_usuario")).isEqualTo("mquispe");
+        assertThat((String) creado.get("creado_ip")).isNotBlank();
+        assertThat(creado.get("modificado_en")).isNull();
 
-        assertThat(versiones).hasSize(1);
-        JsonNode primera = versiones.get(0);
-        assertThat(primera.fieldNames()).toIterable()
-                .containsExactlyInAnyOrder("version", "username", "ip", "createdAt", "modifiedAt");
-        assertThat(primera.get("username").asText()).isEqualTo("mquispe");
-        assertThat(primera.get("ip").asText()).isNotBlank();
-        assertThat(primera.get("modifiedAt").asText()).isEqualTo(primera.get("createdAt").asText());
-        // Las fechas salen con la hora de Lima (UTC-05:00), no en UTC.
-        assertThat(primera.get("createdAt").asText()).endsWith("-05:00");
+        patch("/api/v1/ciclos/" + CICLO_TO + "/objetivos/obj-1", Map.of("target", 85));
+        Map<String, Object> modificado = jdbc.queryForMap(
+                "SELECT creado_usuario, modificado_en, modificado_usuario, modificado_ip FROM tea_objetivo_ciclo WHERE id = 'obj-1'");
+        assertThat(modificado.get("modificado_en")).isNotNull();
+        assertThat(modificado.get("modificado_usuario")).isEqualTo("mquispe");
+        assertThat((String) modificado.get("modificado_ip")).isNotBlank();
+    }
+
+    @Test
+    @Order(40)
+    void losSuperusuariosVenPeroNoModifican() {
+        HttpHeaders cabeceras = new HttpHeaders();
+        cabeceras.setBearerAuth(tokenDe("neuropediatra"));
+        cabeceras.setContentType(MediaType.APPLICATION_JSON);
+
+        assertThat(rest.exchange("/api/v1/ciclos/" + CICLO_TO, HttpMethod.GET, new HttpEntity<>(cabeceras), JsonNode.class)
+                .getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(rest.exchange("/api/v1/ciclos/" + CICLO_TO + "/objetivos/obj-1", HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("target", 90), cabeceras), JsonNode.class).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
     // ------------------------------------------------------------------ utilidades
@@ -610,13 +635,9 @@ class ClinicaApiIntegrationTest {
         return rest.exchange("/api/v1/pacientes?q={q}", HttpMethod.GET, new HttpEntity<>(auth()), JsonNode.class, texto);
     }
 
-    /** GET con el token del usuario "coordinador" (ve toda la clínica y consulta la auditoría). */
-    private ResponseEntity<JsonNode> comoCoordinador(String url) {
-        ResponseEntity<JsonNode> login = rest.postForEntity("/api/v1/auth/login",
-                Map.of("usuario", "coordinador", "clave", "clinica2026"), JsonNode.class);
-        HttpHeaders cabeceras = new HttpHeaders();
-        cabeceras.setBearerAuth(login.getBody().get("token").asText());
-        return rest.exchange(url, HttpMethod.GET, new HttpEntity<>(cabeceras), JsonNode.class);
+    private String tokenDe(String usuario) {
+        return rest.postForEntity("/api/v1/auth/login", Map.of("usuario", usuario, "clave", "clinica2026"), JsonNode.class)
+                .getBody().get("token").asText();
     }
 
     private ResponseEntity<JsonNode> post(String url, Object cuerpo) {

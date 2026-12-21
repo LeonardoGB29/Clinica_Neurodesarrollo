@@ -69,10 +69,10 @@ datos que `clinica-frontend/src/data/mockData.js`, de modo que el front se conec
 | --- | --- | --- | --- |
 | `mquispe` | TERAPEUTA | Lic. María Fernanda Quispe Rojas (`prof-017`) | TO – Terapia Ocupacional |
 | `cmendoza` | TERAPEUTA | Lic. Carla Mendoza Paredes (`prof-021`) | TL – Terapia de Lenguaje |
-| `jsalazar` | TERAPEUTA | Lic. Jorge Luis Salazar Peña (`prof-019`) | TF – Terapia Física |
-| `acastillo` | PSICOLOGO | Ps. Andrea Castillo Ruiz (`prof-033`) | PS – Psicología |
-| `coordinador` | COORDINADOR | — | Edita cualquier especialidad |
-| `sistemas` | SISTEMAS | — | Solo lectura |
+| `jsalazar` | TERAPEUTA | Lic. Jorge Luis Salazar Peña (`prof-019`) | CO – Terapia Conductual |
+| `acastillo` | TERAPEUTA | Ps. Andrea Castillo Ruiz (`prof-033`) | AP – Terapia de Aprendizaje |
+| `neuropediatra` | NEUROPEDIATRA | — | Ve todo, solo lectura |
+| `sistemas` | ADMIN | — | Ve todo, solo lectura; asigna la terapia de los psicólogos |
 
 Son usuarios de desarrollo (tabla `tea_usuario`, solo modo local). Con la BD de la clínica los usuarios y claves salen de `sch_clinica.tbl_usuario`.
 
@@ -205,7 +205,7 @@ Viven en `domain/progreso/ProgresoService` (porte de `progress.js`) y en `servic
 Todas las tablas propias del módulo llevan el prefijo `tea_` (las de la clínica, `sch_clinica.tbl_*`, solo se leen):
 `tea_especialidad`, `tea_profesional`, `tea_paciente` (diagnósticos en `text[]`), `tea_ciclo`, `tea_banco_objetivo`,
 `tea_objetivo_ciclo`, `tea_paso_objetivo`, `tea_sesion`, `tea_evaluacion_objetivo`, `tea_evaluacion_paso`, `tea_resultado_gas`,
-`tea_nota_compartida`, más la auditoría (`tea_revision` y `tea_*_aud`). Solo en el modo local de desarrollo existen además
+`tea_nota_compartida`. Solo en el modo local de desarrollo existen además
 `tea_usuario` (login) y `tea_cita` (agenda); con la clínica eso se lee de `tbl_usuario` y `tbl_tratamiento_sesion`.
 Los identificadores de negocio son legibles y coinciden con los del prototipo (`pac-0231`,
 `cic-2026-TO-0231-03`, `obj-1`, `to-001`); los nuevos se generan con secuencias (`obj-101`, `to-101`, `note-101`).
@@ -223,6 +223,7 @@ Los identificadores de negocio son legibles y coinciden con los del prototipo (`
 | `APP_JWT_PERMITIR_SECRETO_DE_DESARROLLO` | `false` | Solo desarrollo: `true` acepta las claves públicas del repositorio (lo usan los perfiles `full` y `sim` de `docker-compose.yml`). **Nunca en producción.** |
 | `APP_JWT_EXPIRATION_MINUTES` | `480` | Vigencia del token en minutos. |
 | `APP_LOGIN_MAX_INTENTOS_USUARIO` / `APP_LOGIN_MAX_INTENTOS_IP` / `APP_LOGIN_VENTANA_MINUTOS` | `5` / `20` / `15` | Logins fallidos permitidos por usuario + IP y por IP dentro de la ventana. Al superarlos el login responde `429` con `Retry-After` hasta que pase la ventana. |
+| `APP_CLINICA_CUENTAS_ADMIN` | vacío | Cuentas de `tbl_usuario` con rol ADMIN (procesos y sistemas), separadas por coma. |
 | `APP_PROXY_IPS` | `127[.]0[.]0[.]1\|0:0:0:0:0:0:0:1\|::1` | Expresión regular con las IP de los proxies de confianza (Nginx). Solo de ellos se acepta `X-Forwarded-For` para saber la IP real del cliente (auditoría y límite de login). Si Nginx corre en otra máquina o contenedor, poner su IP, por ejemplo `10[.]0[.]0[.]5`. |
 | `APP_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Orígenes permitidos (front en Vite). |
 | `APP_CLINICA_ENABLED` | `true` | `true`: login y agenda salen de la BD de la clínica (solo lectura). `false`: modo local con las tablas `tea_*` y los usuarios semilla. |
@@ -237,7 +238,7 @@ Todas las tablas que usa la aplicación son de dos grupos y nada más:
 | Esquema | Tablas | Qué hace la API |
 | --- | --- | --- |
 | `sch_clinica` | `tbl_*` de la clínica, que **ya existen** (`docs/sch_clinica_esquema.sql` es su DDL, solo de referencia) | Solo **lee** (login y agenda). Cada consulta va en una transacción de solo lectura y la cuenta solo tiene `SELECT`. |
-| `tea_clinica` | `tea_*` y `tea_*_aud` (24 tablas) que crea `docs/tea_clinica_esquema.sql` | **Lee y escribe**. |
+| `tea_clinica` | `tea_*` (12 tablas) que crea `docs/tea_clinica_esquema.sql` | **Lee y escribe**. |
 
 **La API no crea tablas.** Si se arranca sobre una BD sin las tablas `tea_*`, se detiene con `Schema-validation: missing table [...]`
 y no deja nada creado. Los datos de prueba (`db/migration`: usuarios y pacientes ficticios) **nunca** llegan a la BD de la
@@ -313,8 +314,11 @@ auditoría salen con el desfase `-05:00`.
 
 Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 9.1 de la clínica, **solo lectura**:
 
-- **Login**: consulta de usuario sobre `tbl_usuario ⨝ tbl_persona ⨝ tbl_profatencion_espmedica ⨝ tbl_espprofatencion`,
-  limitada a las especialidades 96 (PS), 116 (TF), 119 (TL) y 122 (TO). La clave está guardada como MD5 hexadecimal:
+- **Login**: consulta de usuario sobre `tbl_usuario ⨝ tbl_persona ⨝ tbl_profatencion_espmedica ⨝ tbl_espprofatencion`.
+  El rol sale de la especialidad: 122 (TO) y 119 (TL) son terapeutas; 96 (Psicología) también, con la terapia que admin
+  le asigna en el módulo (CO Conductual o AP Aprendizaje); Neuropediatría es superusuario; las cuentas de
+  `APP_CLINICA_CUENTAS_ADMIN` son ADMIN. Mensajes: cuenta inexistente → 401 "El usuario no existe."; clave errada → 401
+  "Contraseña incorrecta."; otra especialidad → 403 "Usuario no autorizado…". Los superusuarios solo ven. La clave está guardada como MD5 hexadecimal:
   se verifica en la API con comparación de tiempo constante y el hash nunca sale en una respuesta.
 - **Agenda** (`/agenda`, `/agenda/resumen`): sesiones de `tbl_tratamiento_sesion` del profesional (con receta, orden,
   procedimiento SEGUS y negociación). `asistencia` 0 = programada, 1 = atendida, 2 = cancelada.
@@ -366,8 +370,9 @@ cd ../clinica-frontend && docker compose up -d --build   # pantalla en http://lo
   para que se pruebe que la solo lectura la fuerza la API.
 - `api-sim` lleva sus valores fijos y no lee el `.env`: aunque este apunte a la BD real, la réplica nunca llega a ella.
 - Cuentas (clave `clinic2026`, guardada con `md5()` como en la clínica): `dhuerta` (TO, la que tiene más citas hoy),
-  `hcornejo` (TL), `rtello` (PS), `gvaldivia` (TF) y `fespinoza` (TO). `klanda` (especialidad 100) y `sinesp` (sin especialidad) deben
-  dar 401.
+  `hcornejo` (TL), `rtello` (psicóloga con AP asignada), `fespinoza` (TO), `nrivas` (Neuropediatría) y `procesos` (ADMIN).
+  `pmorales` (psicólogo sin terapia asignada), `gvaldivia` (Terapia Física), `klanda` (especialidad 100) y `sinesp`
+  (sin especialidad) reciben 403.
 - **Ficha de evolución**: `src/test/resources/clinica/flyway-sim/R__datos_modulo_sim.sql` (migración repetible de Flyway,
   datos ficticios) crea en `tea_profesional`, `tea_paciente`, `tea_ciclo`, `tea_objetivo_ciclo`, `tea_sesion` y
   `tea_evaluacion_objetivo` los profesionales y pacientes de la réplica con sus mismos códigos. Se carga solo si

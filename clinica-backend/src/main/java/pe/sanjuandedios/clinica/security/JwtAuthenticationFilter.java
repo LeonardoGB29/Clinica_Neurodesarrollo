@@ -42,7 +42,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private void autenticar(String nombreUsuario, HttpServletRequest request) {
         try {
             UserDetails usuario = userDetailsService.loadUserByUsername(nombreUsuario);
-            if (!usuario.isEnabled()) {
+            if (!usuario.isEnabled()
+                    || usuario instanceof UsuarioAutenticado u && u.getMotivoNoAutorizado() != null) {
                 return;
             }
             var autenticacion = new UsernamePasswordAuthenticationToken(usuario, null, usuario.getAuthorities());

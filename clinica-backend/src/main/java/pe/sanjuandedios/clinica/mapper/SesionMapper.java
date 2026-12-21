@@ -28,7 +28,7 @@ public interface SesionMapper {
 
     List<SesionDTO> toDtoList(List<Sesion> sesiones);
 
-    /** {@code evaluations[objectiveId] = { hits, total }}, en el orden de los objetivos del ciclo. */
+    /** {@code evaluations[objectiveId] = { hits, total, text, retired }}, en el orden de los objetivos del ciclo. */
     default Map<String, SesionDTO.EvaluacionDTO> toEvaluaciones(List<EvaluacionObjetivo> evaluaciones) {
         if (evaluaciones == null) {
             return new LinkedHashMap<>();
@@ -37,7 +37,8 @@ public interface SesionMapper {
                 .sorted(Comparator.comparingInt(e -> e.getObjetivoCiclo().getOrden()))
                 .collect(Collectors.toMap(
                         e -> e.getObjetivoCiclo().getId(),
-                        e -> new SesionDTO.EvaluacionDTO(e.getAciertos(), e.getIntentos()),
+                        e -> new SesionDTO.EvaluacionDTO(e.getAciertos(), e.getIntentos(),
+                                e.getObjetivoCiclo().getBancoObjetivo().getTexto(), !e.getObjetivoCiclo().isActivo()),
                         (a, b) -> a,
                         LinkedHashMap::new));
     }

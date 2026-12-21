@@ -29,7 +29,7 @@ public class AgendaController {
     @GetMapping
     @Operation(summary = "Pacientes citados en un día",
             description = "Citas del día ordenadas por hora. Sin 'fecha' devuelve las de hoy (zona horaria de Lima). "
-                    + "Un profesional ve solo sus citas; coordinación y sistemas ven las de todo el centro.")
+                    + "Un terapeuta ve solo sus citas; neuropediatría y admin ven las de todo el centro.")
     public List<CitaDTO> citasDelDia(
             @Parameter(description = "Fecha ISO (yyyy-MM-dd). Por defecto, hoy.", example = "2026-12-03")
             @RequestParam(value = "fecha", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
@@ -45,5 +45,16 @@ public class AgendaController {
             @RequestParam(value = "mes", required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth mes,
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
         return agendaService.resumenDelMes(mes, usuario);
+    }
+
+    @GetMapping("/paciente")
+    @Operation(summary = "Días con sesión de un paciente",
+            description = "Citas de los pacientes cuyo nombre (todas las palabras, en cualquier orden) o historia clínica "
+                    + "coincide con el texto, desde 60 días atrás hasta 180 días adelante, por fecha.")
+    public List<CitaDTO> buscarPorPaciente(
+            @Parameter(description = "Nombre o historia clínica del paciente.", example = "Chirinos")
+            @RequestParam("q") String texto,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return agendaService.buscarPorPaciente(texto, usuario);
     }
 }

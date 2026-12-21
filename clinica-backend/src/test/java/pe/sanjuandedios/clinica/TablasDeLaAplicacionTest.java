@@ -79,7 +79,7 @@ class TablasDeLaAplicacionTest {
         List<String> tablas = tablasCreadasPor("docs/tea_clinica_esquema.sql");
         String script = Files.readString(Path.of("docs/tea_clinica_esquema.sql"));
 
-        assertThat(tablas).hasSize(24).allMatch(t -> t.startsWith("tea_"));
+        assertThat(tablas).hasSize(12).allMatch(t -> t.startsWith("tea_"));
         String sentencias = script.lines().filter(l -> !l.trim().startsWith("--")).collect(Collectors.joining("\n"));
         assertThat(sentencias).contains("SET LOCAL search_path TO tea_clinica;");
         assertThat(sentencias).doesNotContain("sch_clinica").doesNotContainIgnoringCase("DROP ");

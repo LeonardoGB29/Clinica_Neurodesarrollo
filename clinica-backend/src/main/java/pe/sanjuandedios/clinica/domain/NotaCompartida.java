@@ -2,32 +2,33 @@ package pe.sanjuandedios.clinica.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EntityListeners;
+import pe.sanjuandedios.clinica.auditoria.Auditoria;
+import pe.sanjuandedios.clinica.auditoria.AuditoriaListener;
+import pe.sanjuandedios.clinica.auditoria.Auditable;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.time.Instant;
 import java.time.LocalDate;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.envers.Audited;
-import org.hibernate.envers.RelationTargetAuditMode;
 
 /** Nota interdisciplinaria compartida con el resto del equipo sobre un paciente. */
 @Entity
-@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
+@EntityListeners(AuditoriaListener.class)
 @Table(name = "tea_nota_compartida")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class NotaCompartida {
+public class NotaCompartida implements Auditable {
 
     @Id
     @Column(length = 40)
@@ -51,7 +52,8 @@ public class NotaCompartida {
     @Column(nullable = false, columnDefinition = "text")
     private String texto;
 
-    @CreationTimestamp
-    @Column(name = "creado_en", nullable = false, updatable = false)
-    private Instant creadoEn;
+    /** Quién creó y modificó el registro, cuándo y desde qué IP (ver AuditoriaListener). */
+    @Embedded
+    @Builder.Default
+    private Auditoria auditoria = new Auditoria();
 }

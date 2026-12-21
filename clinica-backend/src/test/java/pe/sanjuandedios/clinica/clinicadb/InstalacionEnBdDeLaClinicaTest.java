@@ -105,7 +105,7 @@ class InstalacionEnBdDeLaClinicaTest {
         try (Connection c = DriverManager.getConnection(POSTGRES.getJdbcUrl(), CUENTA, CLAVE)) {
             especialidadesMigradas = contar(c, "tea_especialidad");
             for (String tabla : List.of("tea_profesional", "tea_paciente", "tea_ciclo",
-                    "tea_sesion", "tea_banco_objetivo", "tea_nota_compartida", "tea_revision")) {
+                    "tea_sesion", "tea_banco_objetivo", "tea_nota_compartida")) {
                 filasDeDatosDePruebaMigradas += contar(c, tabla);
             }
         }
@@ -116,8 +116,8 @@ class InstalacionEnBdDeLaClinicaTest {
         assertThat(tablas(ESQUEMA_CLINICA)).containsExactlyElementsOf(tablasDeLaClinicaAntes).allMatch(t -> t.startsWith("tbl_"));
 
         List<String> modulo = tablas(ESQUEMA_MODULO);
-        assertThat(modulo).filteredOn(t -> t.startsWith("tea_")).hasSize(24)
-                .contains("tea_paciente", "tea_ciclo", "tea_sesion", "tea_revision", "tea_ciclo_aud")
+        assertThat(modulo).filteredOn(t -> t.startsWith("tea_")).hasSize(12)
+                .contains("tea_paciente", "tea_ciclo", "tea_sesion")
                 .doesNotContain("tea_usuario", "tea_cita");
         assertThat(modulo).allMatch(t -> t.startsWith("tea_"));
         assertThat(tablas("public")).isEmpty();
@@ -148,7 +148,7 @@ class InstalacionEnBdDeLaClinicaTest {
         List<String> funciones = jdbc.queryForList("""
                 SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
                 WHERE n.nspname = ? ORDER BY 1""", String.class, ESQUEMA_MODULO);
-        assertThat(funciones).containsExactly("tea_fn_auditoria_inmutable", "tea_fn_registro_inmutable");
+        assertThat(funciones).containsExactly("tea_fn_registro_inmutable");
 
         // El search_path (currentSchema) resuelve las secuencias sin calificar el esquema.
         assertThat(jdbc.queryForObject("SELECT nextval('tea_banco_objetivo_seq')", Long.class)).isEqualTo(101L);

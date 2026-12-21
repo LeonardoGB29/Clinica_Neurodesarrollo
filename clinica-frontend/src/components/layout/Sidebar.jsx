@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, LogOut, Users, X } from "lucide-react";
+import { CalendarDays, ClipboardList, History, LayoutDashboard, LogOut, NotebookPen, UserCog, Users, X } from "lucide-react";
 import logo from "../../assets/logo-horizontal.svg";
 import Avatar from "../ui/Avatar";
 
@@ -10,11 +10,24 @@ const NAV = [
   { label: "Agenda", icon: CalendarDays, view: "agenda" },
   { label: "Pacientes", icon: Users, view: "patients" },
   { label: "Ficha de evolución", icon: ClipboardList, view: "record", child: true },
+  { label: "Profesionales", icon: UserCog, view: "professionals", admin: true },
 ];
 
-function SidebarContent({ professional, specialty, view, onClose, onLogout, onNavigate }) {
-  // La ficha (subopción de Pacientes) solo existe con un paciente abierto.
-  const items = NAV.filter(({ view: v }) => v !== "record" || view === "record");
+/** Pestañas de la ficha abierta: la sesión actual al centro y el histórico aparte. */
+export const RECORD_TABS = [
+  { id: "session", label: "Sesión actual", icon: NotebookPen },
+  { id: "history", label: "Evolución por sesiones", icon: History },
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+];
+
+const itemClass = (active, child) =>
+  `flex items-center gap-3 rounded-lg py-2.5 text-sm font-medium transition ${child ? "ml-6 pl-3 pr-3" : "px-3"} ${
+    active ? "bg-primary-50 text-primary-700" : "text-slate-600 hover:bg-slate-50 hover:text-navy"
+  }`;
+
+function SidebarContent({ professional, specialty, view, onClose, onLogout, onNavigate, isAdmin, recordTab, onRecordTab, recordTabs }) {
+  // La ficha (subopción de Pacientes) solo existe con un paciente abierto; Profesionales, solo para admin.
+  const items = NAV.filter(({ view: v, admin }) => (v !== "record" || view === "record") && (!admin || isAdmin));
 
   return (
     <>
@@ -39,9 +52,9 @@ function SidebarContent({ professional, specialty, view, onClose, onLogout, onNa
 
       <nav className="flex-1 space-y-1 px-3 py-4" aria-label="Navegación principal">
         {items.map(({ label, icon: Icon, view: itemView, child }) => {
-          const active = itemView !== undefined && itemView === view;
+          const active = itemView !== undefined && itemView === view && !(itemView === "record" && recordTab);
           // Con la ficha abierta, "Pacientes" es la opción de la que cuelga: se marca sin resaltarla del todo.
-          const parentOfActive = itemView === "patients" && view === "record";
+          const parentOfActive = (itemView === "patients" && view === "record") || (itemView === "record" && view === "record" && recordTab);
           return (
             <a
               key={label}
@@ -72,6 +85,26 @@ function SidebarContent({ professional, specialty, view, onClose, onLogout, onNa
             </a>
           );
         })}
+        {view === "record" && recordTab && (
+          <div className="ml-9 space-y-1 border-l border-slate-200 pl-2" role="tablist" aria-label="Secciones de la ficha">
+            {(recordTabs ?? RECORD_TABS).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={recordTab === id}
+                onClick={() => {
+                  onClose?.();
+                  onRecordTab(id);
+                }}
+                className={`${itemClass(recordTab === id, false)} w-full text-left`}
+              >
+                <Icon size={16} className={recordTab === id ? "text-primary-600" : "text-slate-400"} />
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </nav>
 
       <div className="px-3 pb-3">
@@ -80,7 +113,7 @@ function SidebarContent({ professional, specialty, view, onClose, onLogout, onNa
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-navy">{professional.fullName}</p>
             <p className="truncate text-xs text-slate-500">
-              {specialty.short} · {professional.college} {professional.licenseNumber}
+              {[specialty.short, `${professional.college} ${professional.licenseNumber}`.trim()].filter(Boolean).join(" · ")}
             </p>
           </div>
           {onLogout && (
@@ -100,8 +133,20 @@ function SidebarContent({ professional, specialty, view, onClose, onLogout, onNa
   );
 }
 
-export default function Sidebar({ professional, specialty, view, open, onClose, onLogout, onNavigate }) {
-  const content = { professional, specialty, view, onLogout, onNavigate };
+export default function Sidebar({
+  professional,
+  specialty,
+  view,
+  open,
+  onClose,
+  onLogout,
+  onNavigate,
+  isAdmin = false,
+  recordTab = null,
+  onRecordTab,
+  recordTabs,
+}) {
+  const content = { professional, specialty, view, onLogout, onNavigate, isAdmin, recordTab, onRecordTab, recordTabs };
   return (
     <>
       {/* Escritorio */}

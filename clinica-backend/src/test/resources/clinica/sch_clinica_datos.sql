@@ -5,17 +5,21 @@
 --   900001 dhuerta    HUERTA LLANOS, DANIELA      122 Terapia Ocupacional
 --   900002 hcornejo   CORNEJO BALDEON, HUGO       119 Terapia de Lenguaje
 --   900003 rtello     TELLO ARANA, ROXANA           96 Psicologia
---   900004 gvaldivia  VALDIVIA ORTIZ, GONZALO     116 Terapia Fisica
+--   900004 gvaldivia  VALDIVIA ORTIZ, GONZALO     116 Terapia Fisica (NO admitida)
 --   900005 klanda     LANDA PORRAS, KEVIN         100 Medicina General (NO admitida)
 --   900006 sinesp     SIN ESPECIALIDAD            (sin fila en profatencion_espmedica)
 --   900007 fespinoza  ESPINOZA, FIORELLA          122 (apellido materno NULL)
+--   900008 nrivas     RIVAS MOLINA, NATALIA       140 Neuropediatria (superusuario)
+--   900009 procesos   PROCESOS, AREA              (sin especialidad; ADMIN por APP_CLINICA_CUENTAS_ADMIN)
+--   900010 pmorales   MORALES PAZ, PEDRO            96 Psicologia (sin Conductual/Aprendizaje asignada)
 
 INSERT INTO sch_clinica.tbl_espprofatencion (espprofatencion_cod, espprofatencion_dsc) VALUES
     (96,  'PSICOLOGIA'),
     (100, 'MEDICINA GENERAL'),
     (116, 'TERAPIA FÍSICA EN AFECCIONES MUSCULOESQUELÉTICAS'),
     (119, 'TERAPIA DE LENGUAJE'),
-    (122, 'TERAPIA OCUPACIONAL');
+    (122, 'TERAPIA OCUPACIONAL'),
+    (140, 'NEUROPEDIATRÍA');
 
 INSERT INTO sch_clinica.tbl_persona (persona_cod, persona_apep, persona_apem, persona_nmb1, persona_fecnac, persona_sexo, persona_cel, persona_tel) VALUES
     (900001, 'HUERTA', 'LLANOS', 'DANIELA', NULL, NULL, NULL, NULL),
@@ -25,6 +29,9 @@ INSERT INTO sch_clinica.tbl_persona (persona_cod, persona_apep, persona_apem, pe
     (900005, 'LANDA', 'PORRAS', 'KEVIN', NULL, NULL, NULL, NULL),
     (900006, 'SIN', 'ESPECIALIDAD', 'USUARIO', NULL, NULL, NULL, NULL),
     (900007, 'ESPINOZA', NULL, 'FIORELLA', NULL, NULL, NULL, NULL),
+    (900008, 'RIVAS', 'MOLINA', 'NATALIA', NULL, NULL, NULL, NULL),
+    (900009, 'PROCESOS', NULL, 'AREA', NULL, NULL, NULL, NULL),
+    (900010, 'MORALES', 'PAZ', 'PEDRO', NULL, NULL, NULL, NULL),
     -- pacientes (910006: sin fecha de nacimiento y con un código de sexo no reconocible, como puede pasar en la clínica)
     (910001, 'CHIRINOS', 'LUNA', 'VALENTINA', DATE '2019-05-14', 'F', NULL, NULL),
     (910002, 'BARRIOS', NULL, 'CAMILA', DATE '2018-11-02', 'F', NULL, NULL),
@@ -48,10 +55,13 @@ INSERT INTO sch_clinica.tbl_usuario (usuario_cuenta, usuario_pass, usuario_perso
     ('gvaldivia', md5('clinic2026'), 900004),
     ('klanda', md5('clinic2026'), 900005),
     ('sinesp', md5('clinic2026'), 900006),
-    ('fespinoza', md5('clinic2026'), 900007);
+    ('fespinoza', md5('clinic2026'), 900007),
+    ('nrivas', md5('clinic2026'), 900008),
+    ('procesos', md5('clinic2026'), 900009),
+    ('pmorales', md5('clinic2026'), 900010);
 
 INSERT INTO sch_clinica.tbl_profatencion_espmedica (profatencion_espmedica_pacod, profatencion_espmedica_emcod) VALUES
-    (900001, 122), (900002, 119), (900003, 96), (900004, 116), (900005, 100), (900007, 122);
+    (900001, 122), (900002, 119), (900003, 96), (900004, 116), (900005, 100), (900007, 122), (900008, 140), (900010, 96);
 
 INSERT INTO sch_clinica.tbl_paciente (paciente_cod, paciente_hstclinica_cod, paciente_apoderado) VALUES
     (910001, 5001, 930001), (910002, 5002, 930002), (910003, 5003, NULL), (910004, 5004, NULL), (910005, 5005, NULL),

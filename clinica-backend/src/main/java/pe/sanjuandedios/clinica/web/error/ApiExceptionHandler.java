@@ -18,6 +18,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -63,7 +64,8 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(AuthenticationException.class)
     ProblemDetail noAutenticado(AuthenticationException ex, HttpServletRequest request) {
         String detalle = switch (ex) {
-            case BadCredentialsException ignored -> "Usuario o contraseña incorrectos.";
+            case UsernameNotFoundException ignored -> "El usuario no existe.";
+            case BadCredentialsException ignored -> "Contraseña incorrecta.";
             case DisabledException ignored -> "El usuario está inactivo.";
             default -> "No fue posible autenticar la petición.";
         };

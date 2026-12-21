@@ -35,6 +35,7 @@ export default function SessionHeader({
   onGeneratePdf,
   onSave,
   onOpenNextCycle,
+  readOnly = false,
 }) {
   const sessionLabel = cycleClosed
     ? `Ciclo completado`
@@ -107,7 +108,7 @@ export default function SessionHeader({
             <Button variant="accent" icon={FileDown} onClick={onGeneratePdf} className="whitespace-nowrap">
               Generar Reporte PDF
             </Button>
-            {cycleClosed ? (
+            {readOnly ? null : cycleClosed ? (
               /* El ciclo ya no admite sesiones: se ofrece abrir el siguiente (formulario en el historial). */
               <Button
                 variant="primary"

@@ -3,6 +3,12 @@ package pe.sanjuandedios.clinica.domain;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EntityListeners;
+import pe.sanjuandedios.clinica.auditoria.Auditoria;
+import pe.sanjuandedios.clinica.auditoria.AuditoriaListener;
+import pe.sanjuandedios.clinica.auditoria.Auditable;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -11,7 +17,6 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,11 +24,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.Immutable;
-import org.hibernate.envers.Audited;
-import org.hibernate.envers.RelationTargetAuditMode;
-import org.hibernate.envers.NotAudited;
 
 /**
  * Sesión registrada de un ciclo. Es inmutable una vez guardada: Hibernate ignora
@@ -31,14 +32,14 @@ import org.hibernate.envers.NotAudited;
  * mediante un trigger (ver V1__esquema_inicial.sql).
  */
 @Entity
-@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
+@EntityListeners(AuditoriaListener.class)
 @Table(name = "tea_sesion")
 @Immutable
 @Getter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class Sesion {
+public class Sesion implements Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -68,17 +69,17 @@ public class Sesion {
     @Column(columnDefinition = "text")
     private String observaciones;
 
-    @CreationTimestamp
-    @Column(name = "registrado_en", nullable = false, updatable = false)
-    private Instant registradoEn;
+    /** Quién creó y modificó el registro, cuándo y desde qué IP (ver AuditoriaListener). */
+    @Embedded
+    @AttributeOverride(name = "creadoEn", column = @Column(name = "registrado_en", nullable = false, updatable = false))
+    @Builder.Default
+    private Auditoria auditoria = new Auditoria();
 
     @Builder.Default
-    @NotAudited
     @OneToMany(mappedBy = "sesion", cascade = CascadeType.ALL)
     private List<EvaluacionObjetivo> evaluaciones = new ArrayList<>();
 
     @Builder.Default
-    @NotAudited
     @OneToMany(mappedBy = "sesion", cascade = CascadeType.ALL)
     private List<EvaluacionPaso> evaluacionesPaso = new ArrayList<>();
 

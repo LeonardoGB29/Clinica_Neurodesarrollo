@@ -2,20 +2,21 @@ package pe.sanjuandedios.clinica.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EntityListeners;
+import pe.sanjuandedios.clinica.auditoria.Auditoria;
+import pe.sanjuandedios.clinica.auditoria.AuditoriaListener;
+import pe.sanjuandedios.clinica.auditoria.Auditable;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.envers.Audited;
-import org.hibernate.envers.RelationTargetAuditMode;
 
 /**
  * Subobjetivo (paso) de un objetivo del ciclo. Ej.: para "Escribir su nombre" → permanecer sentado,
@@ -23,14 +24,14 @@ import org.hibernate.envers.RelationTargetAuditMode;
  * para conservar sus evaluaciones.
  */
 @Entity
-@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
+@EntityListeners(AuditoriaListener.class)
 @Table(name = "tea_paso_objetivo")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PasoObjetivo {
+public class PasoObjetivo implements Auditable {
 
     @Id
     @Column(length = 40)
@@ -50,7 +51,8 @@ public class PasoObjetivo {
     @Column(nullable = false)
     private boolean activo = true;
 
-    @CreationTimestamp
-    @Column(name = "creado_en", nullable = false, updatable = false)
-    private Instant creadoEn;
+    /** Quién creó y modificó el registro, cuándo y desde qué IP (ver AuditoriaListener). */
+    @Embedded
+    @Builder.Default
+    private Auditoria auditoria = new Auditoria();
 }

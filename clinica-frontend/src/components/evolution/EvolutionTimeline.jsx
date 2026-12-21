@@ -7,10 +7,10 @@ import EvolutionForm from "./EvolutionForm";
 import SessionRecord from "./SessionRecord";
 
 /**
- * Historial de evolución en cascada, de la más reciente a la más antigua: primero el formulario
- * editable de la sesión en curso (así no hay que bajar hasta el final) y luego las sesiones
- * registradas (solo lectura) en orden descendente. Cada sesión registrada aparece plegada y se
- * despliega al hacer clic en su encabezado.
+ * Ficha de evolución en cascada. `mode` elige qué parte se muestra:
+ *  - "form": solo la sesión en curso (o el aviso de ciclo completado con el formulario del siguiente ciclo).
+ *  - "history": solo las sesiones registradas (solo lectura), de la más reciente a la más antigua.
+ * Cada sesión registrada aparece plegada y se despliega al hacer clic en su encabezado.
  */
 export default function EvolutionTimeline({
   sessions,
@@ -26,7 +26,9 @@ export default function EvolutionTimeline({
   onOpenCycle,
   openingCycle = false,
   savedSession = null,
+  mode = "history",
 }) {
+  const showForm = mode === "form";
   // Sesiones desplegadas por el usuario; por defecto todas aparecen plegadas.
   const [expanded, setExpanded] = useState({});
   const allCollapsed = sessions.every((s) => !expanded[s.number]);
@@ -41,18 +43,20 @@ export default function EvolutionTimeline({
     setExpanded(next);
   };
 
-  const subtitle = `${cycleClosed ? "" : "Sesión en curso y "}${sessions.length} ${
-    sessions.length === 1 ? "sesión registrada" : "sesiones registradas"
-  } (solo lectura) · de la más reciente a la más antigua`;
+  const subtitle = showForm
+    ? cycleClosed
+      ? "El ciclo ya no admite sesiones"
+      : `Sesión ${draft?.number} de ${cycle.totalSessions} · lo que registres aquí se guarda en el historial`
+    : `${sessions.length} ${sessions.length === 1 ? "sesión registrada" : "sesiones registradas"} (solo lectura) · de la más reciente a la más antigua`;
 
   return (
     <Card
-      id="historial"
-      title="Historial de evolución"
+      id={showForm ? "sesion-en-curso" : "historial"}
+      title={showForm ? "Sesión en curso" : "Evolución por sesiones"}
       subtitle={subtitle}
       icon={History}
       actions={
-        sessions.length > 0 && (
+        !showForm && sessions.length > 0 && (
           <Button
             variant="ghost"
             size="sm"
@@ -66,7 +70,7 @@ export default function EvolutionTimeline({
       }
     >
       <ol className="relative space-y-4 before:absolute before:bottom-3 before:left-4 before:top-3 before:w-0.5 before:bg-slate-200">
-        {cycleClosed ? (
+        {!showForm ? null : cycleClosed ? (
           <li className="relative pl-11">
             <span className="absolute left-0 top-1 grid h-8 w-8 place-items-center rounded-full bg-emerald-500 text-white ring-4 ring-white">
               <CircleCheck size={16} />
@@ -118,7 +122,12 @@ export default function EvolutionTimeline({
           />
         )}
 
-        {sessionsDesc.map((s) => (
+        {!showForm && !sessions.length && (
+          <li className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+            Aún no hay sesiones registradas en este ciclo.
+          </li>
+        )}
+        {!showForm && sessionsDesc.map((s) => (
           <SessionRecord
             key={s.number}
             session={s}

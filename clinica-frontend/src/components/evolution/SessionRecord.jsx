@@ -19,8 +19,21 @@ function Field({ icon: Icon, label, text }) {
   );
 }
 
+/**
+ * Objetivos evaluados en la sesión: los activos y, después, los que se retiraron del ciclo más tarde
+ * (el histórico los conserva con el texto que tenían).
+ */
+function evaluatedObjectives(session, objectives) {
+  const active = new Set(objectives.map((o) => o.id));
+  const retired = Object.entries(session.evaluations ?? {})
+    .filter(([id]) => !active.has(id))
+    .map(([id, ev]) => ({ id, text: ev.text ?? "Objetivo retirado", retired: true }));
+  return [...objectives, ...retired];
+}
+
 /** Registro de una sesión ya guardada (solo lectura) dentro de la ficha en cascada. */
-export default function SessionRecord({ session, objectives, expanded, onToggle, justSaved = false }) {
+export default function SessionRecord({ session, objectives: activeObjectives, expanded, onToggle, justSaved = false }) {
+  const objectives = evaluatedObjectives(session, activeObjectives);
   return (
     <li id={`sesion-${session.number}`} className="relative pl-11">
       <span className="absolute left-0 top-1 grid h-8 w-8 place-items-center rounded-full bg-primary-500 text-xs font-bold text-white ring-4 ring-white">
@@ -54,7 +67,7 @@ export default function SessionRecord({ session, objectives, expanded, onToggle,
                   <span
                     key={o.id}
                     className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
-                    title={o.text}
+                    title={o.retired ? `${o.text} (retirado)` : o.text}
                   >
                     <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: seriesColor(i) }} />
                     {v === null ? "—" : `${v}%`}
@@ -94,6 +107,11 @@ export default function SessionRecord({ session, objectives, expanded, onToggle,
                       <div className="min-w-0">
                         <p className="truncate text-slate-700" title={o.text}>
                           {o.text}
+                          {o.retired && (
+                            <span className="ml-1.5 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-600">
+                              Retirado
+                            </span>
+                          )}
                         </p>
                         {v !== null && <ProgressBar value={v} color={seriesColor(i)} size="sm" className="mt-1" />}
                       </div>

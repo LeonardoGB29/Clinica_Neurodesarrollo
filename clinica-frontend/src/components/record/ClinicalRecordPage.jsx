@@ -1,32 +1,86 @@
-import { useCallback, useState } from "react";
-import { Orbit, Save } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Eye, Orbit, Save } from "lucide-react";
 import logo from "../../assets/logo-horizontal.svg";
+import * as api from "../../api/clinicaApi";
 import { API_URL, errorMessage } from "../../api/client";
 import { useClinicalRecord } from "../../hooks/useClinicalRecord";
 import { formatDate, todayIso } from "../../utils/dates";
+import { isAdmin, isSuperuser, roleLabel } from "../../utils/roles";
 import NoCycleCard from "../cycle/NoCycleCard";
 import ProgressDashboard from "../dashboard/ProgressDashboard";
 import EvolutionTimeline from "../evolution/EvolutionTimeline";
 import SessionHeader from "../header/SessionHeader";
 import View360 from "../interdisciplinary/View360";
-import Sidebar from "../layout/Sidebar";
+import Sidebar, { RECORD_TABS } from "../layout/Sidebar";
 import Topbar from "../layout/Topbar";
 import ObjectivesPanel from "../objectives/ObjectivesPanel";
+import Card from "../ui/Card";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import Sheet from "../ui/Sheet";
 import { ErrorScreen, LoadingScreen } from "../ui/StatusScreen";
 
+/** Especialidades para el selector de neuropediatría y admin (GET /especialidades, ordenadas). */
+function useSpecialtyChoice(enabled) {
+  const [list, setList] = useState([]);
+  const [selected, setSelected] = useState(null);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let active = true;
+    api.getEspecialidades().then((items) => {
+      if (!active) return;
+      setList(items);
+      setSelected((current) => current ?? items[0]?.id ?? null);
+    });
+    return () => {
+      active = false;
+    };
+  }, [enabled]);
+  return { list, selected, setSelected };
+}
+
+/** Selector de especialidad de la ficha, solo para superusuarios (ven todo en solo lectura). */
+function SpecialtyPicker({ list, selected, onSelect }) {
+  return (
+    <div className="no-print flex flex-wrap items-center gap-2 rounded-xl border border-primary-100 bg-primary-50/60 px-4 py-3">
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-navy">
+        <Eye size={15} className="text-primary-500" />
+        Solo lectura · especialidad:
+      </span>
+      {list.map((s) => (
+        <button
+          key={s.id}
+          type="button"
+          onClick={() => onSelect(s.id)}
+          aria-pressed={selected === s.id}
+          className={`rounded-full px-3 py-1 text-xs font-semibold ring-1 transition ${
+            selected === s.id ? "bg-primary-600 text-white ring-primary-600" : "bg-white text-slate-600 ring-slate-200 hover:ring-primary-300"
+          }`}
+        >
+          {s.short}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /**
- * Vista principal: Ficha de Evolución + Dashboard de progreso + Vista 360°.
- * Todo el estado vive en useClinicalRecord (datos de la API REST).
+ * Ficha de evolución de un paciente. El menú izquierdo tiene sus pestañas: "Sesión actual" (lo que se llena hoy,
+ * al centro), "Evolución por sesiones" (histórico) y "Dashboard". Todo el estado vive en useClinicalRecord.
+ * Neuropediatría y admin la ven en solo lectura y eligen la especialidad.
  */
 export default function ClinicalRecordPage({ patientId, session, onLogout, onNavigate, push }) {
   const onError = useCallback((message) => push(message, "error"), [push]);
+  const readOnly = isSuperuser(session);
+  const choice = useSpecialtyChoice(readOnly);
+  const specialtyId = readOnly ? choice.selected : (session.usuario?.specialtyId ?? null);
   const record = useClinicalRecord({
-    patientId,
-    specialtyId: session.usuario?.specialtyId ?? null,
+    // El superusuario espera a tener la especialidad elegida antes de cargar.
+    patientId: readOnly && !specialtyId ? null : patientId,
+    specialtyId,
+    readOnly,
     onError,
   });
+  const [tab, setTab] = useState("session");
   const [showErrors, setShowErrors] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -69,14 +123,15 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
       if (result.ok) {
         const n = result.savedNumber;
         setSavedSession(n);
-        // La ficha de la sesión siguiente (vacía) aparece arriba: se lleva la vista al registro recién guardado.
-        window.setTimeout(
-          () => document.getElementById(`sesion-${n}`)?.scrollIntoView({ behavior: "smooth", block: "center" }),
-          200
-        );
+        // La sesión guardada queda resaltada en "Evolución por sesiones"; aquí aparece vacía la siguiente.
+        window.scrollTo({ top: 0, behavior: "smooth" });
         window.setTimeout(() => setSavedSession((current) => (current === n ? null : current)), 10000);
       } else {
-        document.getElementById("evolution-form")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTab("session");
+        window.setTimeout(
+          () => document.getElementById("evolution-form")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+          50
+        );
       }
     } finally {
       setSaving(false);
@@ -138,9 +193,13 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
 
   /** Con el ciclo cerrado, el botón de la cabecera lleva al formulario de nuevo ciclo del historial. */
   const focusNewCycleForm = () => {
-    document.getElementById("nuevo-ciclo")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    document.getElementById("nuevo-ciclo-fecha")?.focus({ preventScroll: true });
+    setTab("session");
+    window.setTimeout(() => {
+      document.getElementById("nuevo-ciclo")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("nuevo-ciclo-fecha")?.focus({ preventScroll: true });
+    }, 50);
   };
+
 
   if (record.status === "loading") return <LoadingScreen />;
   if (record.status === "error") {
@@ -156,17 +215,35 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
   }
   /** 404 en GET /pacientes/{id}/ciclos: no hay ciclo abierto de la especialidad → tarjeta para abrir uno. */
   const noCycle = record.status === "no-cycle";
+  /** Los superusuarios no tienen profesional: se muestra su cuenta y su rol. */
+  const professional = record.professional ?? {
+    fullName: session.usuario?.nombreUsuario ?? "Usuario",
+    initials: (session.usuario?.nombreUsuario ?? "U").slice(0, 2).toUpperCase(),
+    college: "",
+    licenseNumber: "",
+  };
+  const shellSpecialty = readOnly
+    ? { name: roleLabel(session.usuario?.rol), short: roleLabel(session.usuario?.rol) }
+    : record.specialty;
+  const changeTab = (id) => {
+    setTab(id);
+    window.scrollTo({ top: 0 });
+  };
 
   return (
     <div className="flex min-h-screen bg-surface">
       <Sidebar
-        professional={record.professional}
-        specialty={record.specialty}
+        professional={professional}
+        specialty={shellSpecialty}
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         onLogout={onLogout}
         view="record"
         onNavigate={onNavigate}
+        isAdmin={isAdmin(session)}
+        recordTab={noCycle ? null : tab}
+        onRecordTab={changeTab}
+        recordTabs={RECORD_TABS}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -174,14 +251,21 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
           crumbs={[
             { label: "Pacientes", onClick: () => onNavigate("patients") },
             { label: record.patient.fullName },
-            { label: "Ficha de evolución" },
+            { label: noCycle ? "Ficha de evolución" : RECORD_TABS.find((t) => t.id === tab)?.label },
           ]}
           onMenu={() => setMenuOpen(true)}
           onOpen360={open360}
         />
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 px-4 py-6 lg:px-6 print:max-w-none print:p-0">
-          {noCycle ? (
+          {readOnly && <SpecialtyPicker list={choice.list} selected={specialtyId} onSelect={choice.setSelected} />}
+          {noCycle && readOnly ? (
+            <Card title="Sin ciclo abierto" subtitle={`${record.patient.fullName} · ${record.specialty?.name ?? ""}`}>
+              <p className="text-sm text-slate-600">
+                El paciente no tiene un ciclo abierto en esta especialidad. Elige otra especialidad para ver su evolución.
+              </p>
+            </Card>
+          ) : noCycle ? (
             <div className="mx-auto w-full max-w-5xl">
               <NoCycleCard
                 patient={record.patient}
@@ -198,7 +282,7 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
                 <img src={logo} alt="Clínica San Juan de Dios" className="h-10 w-auto" />
                 <div className="text-right text-xs text-slate-500">
                   <p className="font-semibold text-navy">Reporte de Ficha de Evolución - Centro de Neurodesarrollo</p>
-                  <p>Generado el {formatDate(todayIso())} por {record.professional.fullName}</p>
+                  <p>Generado el {formatDate(todayIso())} por {professional.fullName}</p>
                 </div>
               </div>
 
@@ -210,11 +294,15 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
                 onGeneratePdf={handleGeneratePdf}
                 onSave={requestSave}
                 onOpenNextCycle={focusNewCycleForm}
+                readOnly={readOnly}
               />
 
-              <div className="space-y-6">
-                  <ProgressDashboard objectives={record.objectives} sessions={record.sessions} cycle={record.cycle} />
+              {tab === "dashboard" && (
+                <ProgressDashboard objectives={record.objectives} sessions={record.sessions} cycle={record.cycle} defaultOpen />
+              )}
 
+              {tab === "session" && (
+                <>
                   <ObjectivesPanel
                     objectives={record.objectives}
                     availableFromBank={record.availableFromBank}
@@ -230,24 +318,41 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
                     onEditStep={record.actions.editStep}
                     onRemoveStep={record.actions.removeStep}
                     notify={notify}
+                    readOnly={readOnly}
                   />
+                  {!readOnly && (
+                    <EvolutionTimeline
+                      mode="form"
+                      sessions={record.sessions}
+                      objectives={record.objectives}
+                      draft={record.draft}
+                      cycle={record.cycle}
+                      cycleClosed={record.cycleClosed}
+                      specialty={record.specialty}
+                      errors={record.draftErrors}
+                      showErrors={showErrors}
+                      actions={record.actions}
+                      onSave={requestSave}
+                      onOpenCycle={handleOpenCycle}
+                      openingCycle={openingCycle}
+                    />
+                  )}
+                </>
+              )}
 
-                  <EvolutionTimeline
-                    sessions={record.sessions}
-                    objectives={record.objectives}
-                    draft={record.draft}
-                    cycle={record.cycle}
-                    cycleClosed={record.cycleClosed}
-                    specialty={record.specialty}
-                    errors={record.draftErrors}
-                    showErrors={showErrors}
-                    actions={record.actions}
-                    onSave={requestSave}
-                    onOpenCycle={handleOpenCycle}
-                    savedSession={savedSession}
-                    openingCycle={openingCycle}
-                  />
-              </div>
+              {tab === "history" && (
+                <EvolutionTimeline
+                  mode="history"
+                  sessions={record.sessions}
+                  objectives={record.objectives}
+                  draft={record.draft}
+                  cycle={record.cycle}
+                  cycleClosed={record.cycleClosed}
+                  specialty={record.specialty}
+                  actions={record.actions}
+                  savedSession={savedSession}
+                />
+              )}
             </>
           )}
 

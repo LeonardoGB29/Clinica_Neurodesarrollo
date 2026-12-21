@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -80,6 +81,15 @@ public class SecurityConfig {
     @ClinicaDeshabilitada
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
+    }
+
+    /** Igual al de Spring, pero sin ocultar "el usuario no existe" (el login lo distingue de "contraseña incorrecta"). */
+    @Bean
+    DaoAuthenticationProvider authenticationProvider(UserDetailsService userDetailsService, PasswordEncoder passwordEncoder) {
+        DaoAuthenticationProvider proveedor = new DaoAuthenticationProvider(passwordEncoder);
+        proveedor.setUserDetailsService(userDetailsService);
+        proveedor.setHideUserNotFoundExceptions(false);
+        return proveedor;
     }
 
     @Bean

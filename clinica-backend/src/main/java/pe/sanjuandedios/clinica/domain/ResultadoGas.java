@@ -2,6 +2,11 @@ package pe.sanjuandedios.clinica.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EntityListeners;
+import pe.sanjuandedios.clinica.auditoria.Auditoria;
+import pe.sanjuandedios.clinica.auditoria.AuditoriaListener;
+import pe.sanjuandedios.clinica.auditoria.Auditable;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -9,27 +14,23 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
-import java.time.Instant;
 import java.time.LocalDate;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.envers.Audited;
-import org.hibernate.envers.RelationTargetAuditMode;
 
 /** Resultado definitivo de la escala GAS (-2…+2) de un objetivo, generado al cerrar el ciclo. */
 @Entity
-@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
+@EntityListeners(AuditoriaListener.class)
 @Table(name = "tea_resultado_gas")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ResultadoGas {
+public class ResultadoGas implements Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -54,7 +55,8 @@ public class ResultadoGas {
     @Column(nullable = false)
     private LocalDate fecha;
 
-    @CreationTimestamp
-    @Column(name = "creado_en", nullable = false, updatable = false)
-    private Instant creadoEn;
+    /** Quién creó y modificó el registro, cuándo y desde qué IP (ver AuditoriaListener). */
+    @Embedded
+    @Builder.Default
+    private Auditoria auditoria = new Auditoria();
 }

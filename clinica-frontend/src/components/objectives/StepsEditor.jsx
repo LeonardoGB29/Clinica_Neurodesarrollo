@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Footprints, Pencil, Plus, Trash2, X } from "lucide-react";
 import Button from "../ui/Button";
 
-function StepRow({ step, index, onEdit, onRemove, notify }) {
+function StepRow({ step, index, onEdit, onRemove, notify, readOnly }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState(step.text);
@@ -72,7 +72,7 @@ function StepRow({ step, index, onEdit, onRemove, notify }) {
       ) : (
         <>
           <span className="min-w-0 flex-1 text-slate-700">{step.text}</span>
-          <div className="no-print flex shrink-0 items-center gap-1">
+          <div className={`no-print flex shrink-0 items-center gap-1 ${readOnly ? "hidden" : ""}`}>
             {confirming ? (
               <>
                 <Button size="sm" variant="danger" icon={Check} onClick={remove} disabled={busy}>
@@ -114,7 +114,7 @@ function StepRow({ step, index, onEdit, onRemove, notify }) {
  * Subobjetivos (pasos) de un objetivo activo. El objetivo principal no se edita; los pasos sí:
  * se agregan, se corrigen o se retiran. Cada paso se mide en la sesión (aciertos / intentos).
  */
-export default function StepsEditor({ objective, onAdd, onEdit, onRemove, notify }) {
+export default function StepsEditor({ objective, onAdd, onEdit, onRemove, notify, readOnly = false }) {
   const steps = objective.steps ?? [];
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -148,13 +148,16 @@ export default function StepsEditor({ objective, onAdd, onEdit, onRemove, notify
               onEdit={(stepId, value) => onEdit(objective.id, stepId, value)}
               onRemove={(stepId) => onRemove(objective.id, stepId)}
               notify={notify}
+              readOnly={readOnly}
             />
           ))}
         </ol>
       ) : (
-        <p className="text-xs text-slate-500">Sin pasos. Divide el objetivo en pasos medibles para seguir su avance.</p>
+        <p className="text-xs text-slate-500">
+          {readOnly ? "Sin pasos." : "Sin pasos. Divide el objetivo en pasos medibles para seguir su avance."}
+        </p>
       )}
-      <form onSubmit={add} className="no-print mt-2 flex gap-2">
+      <form onSubmit={add} className={`no-print mt-2 flex gap-2 ${readOnly ? "hidden" : ""}`}>
         <input
           className="input h-9 py-0 text-sm"
           placeholder="Nuevo paso, ej. Permanecer sentado 5 minutos"

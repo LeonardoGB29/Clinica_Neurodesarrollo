@@ -136,9 +136,9 @@ function gridColsFor(count) {
   return "grid-cols-1 md:grid-cols-2 xl:grid-cols-3";
 }
 
-export default function ProgressDashboard({ objectives, sessions, cycle }) {
+export default function ProgressDashboard({ objectives, sessions, cycle, defaultOpen = false }) {
   /** Plegado por defecto: el dashboard queda a un clic sin ocupar espacio en la ficha. */
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const closing = isCycleClosing(cycle);
   const gasEnabled = closing;
 

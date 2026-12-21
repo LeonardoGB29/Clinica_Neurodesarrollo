@@ -12,7 +12,7 @@ import { seriesColor } from "../../utils/theme";
 
 const clampPct = (value) => Math.max(0, Math.min(100, Number(value) || 0));
 
-function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate, stepActions, notify }) {
+function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate, stepActions, notify, readOnly }) {
   const [confirming, setConfirming] = useState(false);
   const last = lastScore(sessions, objective.id);
   const color = seriesColor(index);
@@ -40,6 +40,7 @@ function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate, stepAct
               min={0}
               max={100}
               value={objective.baseline}
+              disabled={readOnly}
               onChange={(e) => onUpdate(objective.id, { baseline: clampPct(e.target.value) })}
               className="input h-9 w-[4.5rem] px-2 py-0 text-sm"
               aria-label="Línea base (%)"
@@ -55,6 +56,7 @@ function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate, stepAct
               min={0}
               max={100}
               value={objective.target}
+              disabled={readOnly}
               onChange={(e) => onUpdate(objective.id, { target: clampPct(e.target.value) })}
               className="input h-9 w-[4.5rem] px-2 py-0 text-sm"
               aria-label="Meta del ciclo (%)"
@@ -70,10 +72,11 @@ function ObjectiveCard({ objective, index, sessions, onRemove, onUpdate, stepAct
           onEdit={stepActions.onEdit}
           onRemove={stepActions.onRemove}
           notify={notify}
+          readOnly={readOnly}
         />
       </div>
 
-      <div className="no-print shrink-0">
+      <div className={`no-print shrink-0 ${readOnly ? "hidden" : ""}`}>
         {confirming ? (
           <div className="flex items-center gap-1">
             <Button size="sm" variant="danger" icon={Check} onClick={() => onRemove(objective.id)}>
@@ -111,6 +114,7 @@ export default function ObjectivesPanel({
   onEditStep,
   onRemoveStep,
   notify,
+  readOnly = false,
 }) {
   const [selected, setSelected] = useState("");
   const [newText, setNewText] = useState("");
@@ -131,7 +135,7 @@ export default function ObjectivesPanel({
   };
   const [busy, setBusy] = useState(false);
   /** Plegado por defecto para ahorrar espacio; abierto si aún no hay objetivos (hay que agregarlos). */
-  const [open, setOpen] = useState(objectives.length === 0);
+  const [open, setOpen] = useState(objectives.length === 0 || readOnly);
 
   // Las acciones llaman a la API y resuelven { ok, message }; mientras tanto se bloquean los botones.
   const handleAdd = async () => {
@@ -196,6 +200,8 @@ export default function ObjectivesPanel({
     >
       {/* Plegado se oculta en pantalla, pero se mantiene en el reporte impreso / PDF. */}
       <div id="objetivos-contenido" className={open ? "" : "hidden print:block"}>
+      {!readOnly && (
+      <>
       <div className="no-print grid gap-4 md:grid-cols-2">
         <div>
           <BankPicker
@@ -287,7 +293,10 @@ export default function ObjectivesPanel({
         </form>
       </div>
 
-      {!canAdd && (
+      </>
+      )}
+
+      {!readOnly && !canAdd && (
         <div className="no-print mt-4 flex items-start gap-2 rounded-lg border border-accent-100 bg-accent-50 px-3 py-2 text-xs text-accent-700">
           <CircleAlert size={14} className="mt-0.5 shrink-0" />
           Límite de {maxObjectives} objetivos alcanzado para este ciclo. Retira uno para agregar otro o planifícalo para
@@ -306,11 +315,12 @@ export default function ObjectivesPanel({
             onUpdate={onUpdate}
             stepActions={stepActions}
             notify={notify}
+            readOnly={readOnly}
           />
         ))}
         {!objectives.length && (
           <li className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-            Aún no hay objetivos activos. Selecciona uno del banco o crea uno nuevo.
+            {readOnly ? "Aún no hay objetivos activos en este ciclo." : "Aún no hay objetivos activos. Selecciona uno del banco o crea uno nuevo."}
           </li>
         )}
       </ul>

@@ -3,6 +3,11 @@ package pe.sanjuandedios.clinica.domain;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Embedded;
+import jakarta.persistence.EntityListeners;
+import pe.sanjuandedios.clinica.auditoria.Auditoria;
+import pe.sanjuandedios.clinica.auditoria.AuditoriaListener;
+import pe.sanjuandedios.clinica.auditoria.Auditable;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
@@ -18,25 +23,21 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.SQLRestriction;
-import org.hibernate.envers.Audited;
-import org.hibernate.envers.RelationTargetAuditMode;
-import org.hibernate.envers.NotAudited;
 
 /**
  * Objetivo activado en un ciclo (máx. 3 activos por ciclo).
  * lineaBase: % de éxito en la evaluación inicial; meta: % esperado al cierre (nivel 0 de la escala GAS).
  */
 @Entity
-@Audited(targetAuditMode = RelationTargetAuditMode.NOT_AUDITED)
+@EntityListeners(AuditoriaListener.class)
 @Table(name = "tea_objetivo_ciclo")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class ObjetivoCiclo {
+public class ObjetivoCiclo implements Auditable {
 
     @Id
     @Column(length = 40)
@@ -71,13 +72,13 @@ public class ObjetivoCiclo {
     @Column(name = "retirado_en")
     private Instant retiradoEn;
 
-    @CreationTimestamp
-    @Column(name = "creado_en", nullable = false, updatable = false)
-    private Instant creadoEn;
+    /** Quién creó y modificó el registro, cuándo y desde qué IP (ver AuditoriaListener). */
+    @Embedded
+    @Builder.Default
+    private Auditoria auditoria = new Auditoria();
 
     /** Subobjetivos (pasos) vigentes del objetivo, en orden. */
     @Builder.Default
-    @NotAudited
     @OneToMany(mappedBy = "objetivoCiclo", cascade = {CascadeType.PERSIST, CascadeType.MERGE})
     @SQLRestriction("activo")
     @OrderBy("orden ASC")
