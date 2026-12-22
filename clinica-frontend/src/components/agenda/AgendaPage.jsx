@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { useAgenda } from "../../hooks/useAgenda";
-import { monthKey, todayIso } from "../../utils/dates";
+import { todayIso } from "../../utils/dates";
 import { isSuperuser } from "../../utils/roles";
 import AppShell from "../layout/AppShell";
 import DayPatients from "./DayPatients";
@@ -20,7 +20,7 @@ export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatien
   const [view, setView] = useState(() => monthOf(today));
   /** Paciente buscado: con texto, el panel derecho muestra sus días con sesión en lugar de los pacientes del día. */
   const [patientTerm, setPatientTerm] = useState("");
-  const { day, counts, reload } = useAgenda({ date: selected, month: monthKey(view.year, view.month), onError });
+  const { day, counts, reload } = useAgenda({ date: selected, onError });
 
   const shiftMonth = useCallback((delta) => {
     setView(({ year, month }) => {
@@ -61,6 +61,7 @@ export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatien
         {patientTerm ? (
           <PatientAgendaResults
             term={patientTerm}
+            date={selected}
             onOpen={onOpenPatient}
             onShowDay={showDay}
             showSpecialty={showSpecialty}

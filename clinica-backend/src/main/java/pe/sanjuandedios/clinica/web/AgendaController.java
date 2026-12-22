@@ -4,7 +4,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -38,23 +37,26 @@ public class AgendaController {
     }
 
     @GetMapping("/resumen")
-    @Operation(summary = "Citas por día de un mes",
-            description = "Cantidad de citas de cada día del mes (solo días con citas), para marcar el calendario.")
-    public List<DiaAgendaDTO> resumenDelMes(
-            @Parameter(description = "Mes (yyyy-MM). Por defecto, el mes actual.", example = "2026-12")
-            @RequestParam(value = "mes", required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth mes,
+    @Operation(summary = "Citas por día de una semana",
+            description = "Cantidad de citas de cada día de la semana (lunes a domingo) de la fecha, solo días con citas, "
+                    + "para marcar el calendario.")
+    public List<DiaAgendaDTO> resumenDeSemana(
+            @Parameter(description = "Cualquier día de la semana (yyyy-MM-dd). Por defecto, hoy.", example = "2026-12-03")
+            @RequestParam(value = "fecha", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return agendaService.resumenDelMes(mes, usuario);
+        return agendaService.resumenDeSemana(fecha, usuario);
     }
 
     @GetMapping("/paciente")
     @Operation(summary = "Días con sesión de un paciente",
             description = "Citas de los pacientes cuyo nombre (todas las palabras, en cualquier orden) o historia clínica "
-                    + "coincide con el texto, desde 60 días atrás hasta 180 días adelante, por fecha.")
+                    + "coincide con el texto, en la semana (lunes a domingo) de la fecha, por fecha.")
     public List<CitaDTO> buscarPorPaciente(
             @Parameter(description = "Nombre o historia clínica del paciente.", example = "Chirinos")
             @RequestParam("q") String texto,
+            @Parameter(description = "Cualquier día de la semana a consultar. Por defecto, hoy.", example = "2026-12-03")
+            @RequestParam(value = "fecha", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
             @AuthenticationPrincipal UsuarioAutenticado usuario) {
-        return agendaService.buscarPorPaciente(texto, usuario);
+        return agendaService.buscarPorPaciente(texto, fecha, usuario);
     }
 }

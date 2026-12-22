@@ -425,3 +425,22 @@ ALTER TABLE sch_clinica.tbl_usuario ADD CONSTRAINT tbl_usuario_fk FOREIGN KEY (u
 -- tbl_tratamiento: FOREIGN KEY (tratamiento_tppaciente_cod) REFERENCES sch_clinica.tbl_tppaciente(tppaciente_cod)
 -- tbl_tratamiento: FOREIGN KEY (tratamiento_estado) REFERENCES sch_clinica.tbl_cattrat_estado(cattrat_estado_cod)
 -- tbl_tratamiento_sesion: FOREIGN KEY (tratamiento_sesion_estado) REFERENCES sch_clinica.tbl_cattrat_estado(cattrat_estado_cod)
+
+-- Psicología guarda sus servicios y sesiones aparte (solo las columnas que lee la aplicación y las claves).
+CREATE TABLE sch_clinica.tbl_psicologia_serv (
+    psicologia_serv_cod integer NOT NULL PRIMARY KEY,
+    psicologia_serv_paciente_cod integer NOT NULL,
+    psicologia_serv_oacod integer NOT NULL,
+    psicologia_serv_tarifariocod integer NOT NULL,
+    psicologia_serv_tarifarioitem integer NOT NULL
+);
+
+CREATE TABLE sch_clinica.tbl_psicologia_serv_sesion (
+    psicologia_serv_sesion_cod integer NOT NULL PRIMARY KEY,
+    psicologia_serv_sesion_pscod integer NOT NULL REFERENCES sch_clinica.tbl_psicologia_serv (psicologia_serv_cod),
+    psicologia_serv_sesion_fprogramada timestamp without time zone,
+    psicologia_serv_sesion_duracion integer NOT NULL,
+    psicologia_serv_sesion_pacod integer NOT NULL,
+    psicologia_serv_sesion_emcod integer NOT NULL,
+    psicologia_serv_sesion_asistencia integer NOT NULL
+);

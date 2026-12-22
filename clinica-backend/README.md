@@ -320,8 +320,9 @@ Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 
   `APP_CLINICA_CUENTAS_ADMIN` son ADMIN. Mensajes: cuenta inexistente → 401 "El usuario no existe."; clave errada → 401
   "Contraseña incorrecta."; otra especialidad → 403 "Usuario no autorizado…". Los superusuarios solo ven. La clave está guardada como MD5 hexadecimal:
   se verifica en la API con comparación de tiempo constante y el hash nunca sale en una respuesta.
-- **Agenda** (`/agenda`, `/agenda/resumen`): sesiones de `tbl_tratamiento_sesion` del profesional (con receta, orden,
-  procedimiento SEGUS y negociación). `asistencia` 0 = programada, 1 = atendida, 2 = cancelada.
+- **Agenda** (`/agenda`, `/agenda/resumen`): sesiones del profesional en `tbl_tratamiento_sesion` y, para Psicología,
+  en `tbl_psicologia_serv_sesion` (con orden, procedimiento SEGUS y negociación). El resumen y la búsqueda por paciente
+  abarcan solo la semana (lunes a domingo) de la `fecha` enviada. `asistencia` 0 = programada, 1 = atendida, 2 = cancelada.
 - **Solo lectura reforzada**: la API tiene una única conexión (la misma de las tablas `tea_*`), así que la solo lectura de
   `sch_clinica` se fuerza en dos capas: cada consulta a la clínica corre en una transacción de solo lectura
   (`BEGIN READ ONLY`: PostgreSQL rechaza INSERT, UPDATE y DELETE) y la cuenta `tea_app` solo tiene `SELECT` sobre `sch_clinica`

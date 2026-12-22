@@ -34,6 +34,13 @@ export const monthKey = (year, month) => `${year}-${pad(month + 1)}`;
 export const dayIso = (year, month, day) => `${monthKey(year, month)}-${pad(day)}`;
 
 /** Fecha larga en español: "jueves, 3 de diciembre de 2026". */
+/** Lunes (yyyy-MM-dd) de la semana de una fecha ISO. */
+export const mondayOf = (iso) => {
+  const d = new Date(`${iso}T00:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return dayIso(d.getFullYear(), d.getMonth(), d.getDate());
+};
+
 export const formatLongDate = (iso) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("es-PE", {
     weekday: "long",

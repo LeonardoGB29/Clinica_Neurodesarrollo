@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -87,7 +86,7 @@ class ConsultasPorEndpointTest {
         topes.put("/api/v1/especialidades", 3);
         topes.put("/api/v1/profesionales/me", 3);
         topes.put("/api/v1/agenda?fecha=" + diaHabil(), 3);
-        topes.put("/api/v1/agenda/resumen?mes=" + YearMonth.from(diaHabil()), 3);
+        topes.put("/api/v1/agenda/resumen?fecha=" + diaHabil(), 3);
         topes.put("/api/v1/pacientes", 2);
         topes.put("/api/v1/pacientes?q=a", 3);
         topes.put("/api/v1/pacientes/" + PACIENTE, 3);

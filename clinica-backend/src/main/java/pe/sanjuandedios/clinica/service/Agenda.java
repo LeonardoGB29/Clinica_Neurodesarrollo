@@ -1,7 +1,7 @@
 package pe.sanjuandedios.clinica.service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
 import pe.sanjuandedios.clinica.dto.CitaDTO;
 import pe.sanjuandedios.clinica.dto.DiaAgendaDTO;
@@ -13,17 +13,20 @@ public interface Agenda {
     /** Citas del día indicado (hoy si {@code fecha} es nulo), ordenadas por hora. */
     List<CitaDTO> citasDelDia(LocalDate fecha, UsuarioAutenticado usuario);
 
-    /** Cantidad de citas por día del mes indicado (el actual si {@code mes} es nulo); solo días con citas. */
-    List<DiaAgendaDTO> resumenDelMes(YearMonth mes, UsuarioAutenticado usuario);
-
-    /** Días antes de hoy que abarca la búsqueda por paciente. */
-    int BUSQUEDA_DIAS_ATRAS = 60;
-    /** Días después de hoy que abarca la búsqueda por paciente. */
-    int BUSQUEDA_DIAS_ADELANTE = 180;
+    /**
+     * Cantidad de citas por día de la semana (lunes a domingo) de {@code fecha} (la de hoy si es nula); solo días con
+     * citas.
+     */
+    List<DiaAgendaDTO> resumenDeSemana(LocalDate fecha, UsuarioAutenticado usuario);
 
     /**
-     * Citas de los pacientes cuyo nombre o historia clínica coincide con el texto, desde
-     * {@value #BUSQUEDA_DIAS_ATRAS} días atrás hasta {@value #BUSQUEDA_DIAS_ADELANTE} días adelante, por fecha.
+     * Citas de los pacientes cuyo nombre o historia clínica coincide con el texto, en la semana de {@code fecha}
+     * (la de hoy si es nula), por fecha.
      */
-    List<CitaDTO> buscarPorPaciente(String texto, UsuarioAutenticado usuario);
+    List<CitaDTO> buscarPorPaciente(String texto, LocalDate fecha, UsuarioAutenticado usuario);
+
+    /** Lunes de la semana de la fecha: la agenda nunca consulta más de una semana a la vez. */
+    static LocalDate lunesDe(LocalDate fecha) {
+        return fecha.with(DayOfWeek.MONDAY);
+    }
 }

@@ -113,8 +113,19 @@ INSERT INTO sch_clinica.tbl_tratamiento_sesion
     (20008, 1002, TIMESTAMP '2026-12-15 11:00:00', 30, 900001, 122, 0, 0),
     (20009, 1003, TIMESTAMP '2026-12-01 08:00:00', 30, 900002, 119, 0, 0),   -- de hcornejo
     (20010, 1004, TIMESTAMP '2026-12-01 10:00:00', 30, 900001, 100, 0, 0),   -- dhuerta, especialidad 100: no se muestra
-    (20011, 1005, TIMESTAMP '2026-12-01 11:00:00', 30, 900003, 96,  0, 0),   -- rtello (Psicologia)
     -- fespinoza: agenda del 2026-12-03 con pacientes que todavía no están en el módulo (910006 dos veces: se copia una sola)
     (20012, 1007, TIMESTAMP '2026-12-03 09:00:00', 30, 900007, 122, 0, 0),
     (20013, 1008, TIMESTAMP '2026-12-03 10:00:00', 30, 900007, 122, 0, 0),
     (20014, 1007, TIMESTAMP '2026-12-03 11:00:00', 30, 900007, 122, 0, 1);
+
+-- Psicología (rtello): sus sesiones van en tablas propias. oacod 0 = sin orden de atención.
+INSERT INTO sch_clinica.tbl_psicologia_serv
+    (psicologia_serv_cod, psicologia_serv_paciente_cod, psicologia_serv_oacod, psicologia_serv_tarifariocod,
+     psicologia_serv_tarifarioitem)
+    SELECT 1005, tratamiento_paciente_cod, 0, 0, 0 FROM sch_clinica.tbl_tratamiento WHERE tratamiento_cod = 1005;
+
+INSERT INTO sch_clinica.tbl_psicologia_serv_sesion
+    (psicologia_serv_sesion_cod, psicologia_serv_sesion_pscod, psicologia_serv_sesion_fprogramada,
+     psicologia_serv_sesion_duracion, psicologia_serv_sesion_pacod, psicologia_serv_sesion_emcod,
+     psicologia_serv_sesion_asistencia) VALUES
+    (20011, 1005, TIMESTAMP '2026-12-01 11:00:00', 30, 900003, 96, 0);

@@ -2,7 +2,6 @@ package pe.sanjuandedios.clinica.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,13 +44,11 @@ public class AgendaService implements Agenda {
         return citas.stream().map(citaMapper::toDto).toList();
     }
 
-    /** Cantidad de citas por día del mes indicado (el actual si {@code mes} es nulo); solo días con citas. */
     @Override
     @Transactional(readOnly = true)
-    public List<DiaAgendaDTO> resumenDelMes(YearMonth mes, UsuarioAutenticado usuario) {
-        YearMonth objetivo = mes != null ? mes : YearMonth.from(hoy());
-        LocalDate desde = objetivo.atDay(1);
-        LocalDate hasta = objetivo.atEndOfMonth();
+    public List<DiaAgendaDTO> resumenDeSemana(LocalDate fecha, UsuarioAutenticado usuario) {
+        LocalDate desde = Agenda.lunesDe(fecha != null ? fecha : hoy());
+        LocalDate hasta = desde.plusDays(6);
         List<DiaAgendaProjection> dias = usuario.tieneProfesional()
                 ? citaRepository.contarPorDiaDeProfesional(desde, hasta, usuario.getProfesionalId())
                 : citaRepository.contarPorDia(desde, hasta);
@@ -60,13 +57,12 @@ public class AgendaService implements Agenda {
 
     @Override
     @Transactional(readOnly = true)
-    public List<CitaDTO> buscarPorPaciente(String texto, UsuarioAutenticado usuario) {
+    public List<CitaDTO> buscarPorPaciente(String texto, LocalDate fecha, UsuarioAutenticado usuario) {
         if (texto == null || texto.isBlank()) {
             return List.of();
         }
-        LocalDate hoy = hoy();
-        return citaRepository.buscarPorPaciente(texto.trim(), hoy.minusDays(BUSQUEDA_DIAS_ATRAS),
-                        hoy.plusDays(BUSQUEDA_DIAS_ADELANTE), usuario.tieneProfesional() ? usuario.getProfesionalId() : null)
+        LocalDate lunes = Agenda.lunesDe(fecha != null ? fecha : hoy());
+        return citaRepository.buscarPorPaciente(texto.trim(), lunes, lunes.plusDays(6), usuario.tieneProfesional() ? usuario.getProfesionalId() : null)
                 .stream().map(citaMapper::toDto).toList();
     }
 }

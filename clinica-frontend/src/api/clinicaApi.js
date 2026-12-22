@@ -129,14 +129,14 @@ export const getNotas = (pacienteId) => request(`/pacientes/${enc(pacienteId)}/n
  */
 export const getAgenda = (fecha) => request("/agenda", { query: { fecha } });
 
-/** GET /agenda/resumen?mes=YYYY-MM → [{ date, total }] (solo los días del mes que tienen citas) */
-export const getAgendaResumen = (mes) => request("/agenda/resumen", { query: { mes } });
+/** GET /agenda/resumen?fecha=YYYY-MM-DD → [{ date, total }] (solo los días con citas de la semana de esa fecha) */
+export const getAgendaResumen = (fecha) => request("/agenda/resumen", { query: { fecha } });
 
 /**
  * GET /agenda/paciente?q=texto → citas (misma forma que /agenda) de los pacientes cuyo nombre o historia clínica
  * coincide, desde 60 días atrás hasta 180 días adelante, por fecha y hora.
  */
-export const buscarAgendaPorPaciente = (q) => request("/agenda/paciente", { query: { q } });
+export const buscarAgendaPorPaciente = (q, fecha) => request("/agenda/paciente", { query: { q, fecha } });
 
 // ----------------------------------------------------------------- psicólogos (solo admin)
 /** GET /profesionales/psicologos → [{ id, fullName, account, specialtyId: "CO" | "AP" | null }] */

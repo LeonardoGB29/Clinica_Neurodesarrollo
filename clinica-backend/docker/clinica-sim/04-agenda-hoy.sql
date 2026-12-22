@@ -6,8 +6,7 @@
 --  Datos SINTÉTICOS: ninguno es real. Contraseña de todas las cuentas: clinic2026
 --     dhuerta (122 TO) · hcornejo (119 TL) · rtello (96 PS) · gvaldivia (116 TF) · fespinoza (122 TO)
 --     klanda (esp. 100, no admitida) · sinesp (sin especialidad)  -> estas dos deben dar 401
---  Nota: en la BD real Psicología (96) no tiene filas en tbl_tratamiento_sesion; aquí hay
---  una sesión de rtello solo para poder probar ese rol de punta a punta.
+--  Las sesiones de Psicología van en tbl_psicologia_serv_sesion, como en la BD real.
 -- ============================================================================
 
 -- Tratamiento extra para gvaldivia (Terapia Física) con el paciente 910005.
@@ -33,7 +32,6 @@ INSERT INTO sch_clinica.tbl_tratamiento_sesion
     (30009, 1001, CURRENT_DATE + 2 + TIME '10:00', 30, 900001, 122, 0, 0),
     -- otros profesionales · hoy
     (30010, 1003, CURRENT_DATE + TIME '09:00', 30, 900002, 119, 0, 0),   -- hcornejo (Terapia de Lenguaje)
-    (30011, 1005, CURRENT_DATE + TIME '10:00', 30, 900003, 96,  0, 0),   -- rtello (Psicología)
     (30012, 1006, CURRENT_DATE + TIME '08:00', 30, 900004, 116, 0, 0),   -- gvaldivia (Terapia Física)
     (30013, 1006, CURRENT_DATE + TIME '08:30', 30, 900004, 116, 0, 1);
 
@@ -45,3 +43,10 @@ INSERT INTO sch_clinica.tbl_tratamiento_sesion
      tratamiento_sesion_pacod, tratamiento_sesion_emcod, tratamiento_sesion_estado, tratamiento_sesion_asistencia) VALUES
     (30014, 1007, CURRENT_DATE + TIME '09:00', 30, 900007, 122, 0, 0),
     (30015, 1008, CURRENT_DATE + TIME '10:00', 30, 900007, 122, 0, 0);
+
+-- rtello (Psicología) · hoy
+INSERT INTO sch_clinica.tbl_psicologia_serv_sesion
+    (psicologia_serv_sesion_cod, psicologia_serv_sesion_pscod, psicologia_serv_sesion_fprogramada,
+     psicologia_serv_sesion_duracion, psicologia_serv_sesion_pacod, psicologia_serv_sesion_emcod,
+     psicologia_serv_sesion_asistencia) VALUES
+    (30011, 1005, CURRENT_DATE + TIME '10:00', 30, 900003, 96, 0);

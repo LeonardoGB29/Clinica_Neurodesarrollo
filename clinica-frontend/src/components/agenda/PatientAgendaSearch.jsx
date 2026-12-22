@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarSearch, Search, X } from "lucide-react";
 import * as api from "../../api/clinicaApi";
 import { errorMessage } from "../../api/client";
-import { capitalize, formatLongDate, todayIso } from "../../utils/dates";
+import { capitalize, formatLongDate, mondayOf, todayIso } from "../../utils/dates";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
 import { ListEmpty, ListError, ListLoading } from "../ui/ListState";
@@ -10,7 +10,7 @@ import AppointmentRow from "./AppointmentRow";
 
 /**
  * Búsqueda en la agenda por paciente (nombre o historia clínica): muestra los días en que tiene sesión,
- * desde dos meses atrás hasta seis meses adelante (GET /agenda/paciente).
+ * en la semana del día elegido en el calendario (GET /agenda/paciente).
  */
 export function PatientAgendaSearchBar({ onSearch, term }) {
   const [input, setInput] = useState(term);
@@ -57,21 +57,23 @@ export function PatientAgendaSearchBar({ onSearch, term }) {
 }
 
 /** Resultados agrupados por día; "Ver día" lleva el calendario a esa fecha. */
-export function PatientAgendaResults({ term, onOpen, onShowDay, showSpecialty }) {
+export function PatientAgendaResults({ term, date, onOpen, onShowDay, showSpecialty }) {
   const [state, setState] = useState({ status: "loading", items: [], error: null });
   const [reloadKey, setReloadKey] = useState(0);
+
+  const week = mondayOf(date);
 
   useEffect(() => {
     let active = true;
     setState({ status: "loading", items: [], error: null });
     api
-      .buscarAgendaPorPaciente(term)
+      .buscarAgendaPorPaciente(term, week)
       .then((items) => active && setState({ status: "ready", items, error: null }))
       .catch((err) => active && setState({ status: "error", items: [], error: errorMessage(err) }));
     return () => {
       active = false;
     };
-  }, [term, reloadKey]);
+  }, [term, week, reloadKey]);
 
   const days = useMemo(() => {
     const map = new Map();
@@ -83,7 +85,7 @@ export function PatientAgendaResults({ term, onOpen, onShowDay, showSpecialty })
   return (
     <Card
       title="Días con sesión"
-      subtitle={`Pacientes que coinciden con "${term}" · de dos meses atrás a seis meses adelante`}
+      subtitle={`Pacientes que coinciden con "${term}" · semana del ${formatLongDate(week)}`}
       icon={CalendarSearch}
     >
       {state.status === "loading" && <ListLoading message="Buscando sesiones…" />}
@@ -120,7 +122,7 @@ export function PatientAgendaResults({ term, onOpen, onShowDay, showSpecialty })
             ))}
           </ol>
         ) : (
-          <ListEmpty>No hay sesiones de ese paciente en estas fechas.</ListEmpty>
+          <ListEmpty>No hay sesiones de ese paciente esta semana. Elige otro día en el calendario para ver su semana.</ListEmpty>
         ))}
     </Card>
   );

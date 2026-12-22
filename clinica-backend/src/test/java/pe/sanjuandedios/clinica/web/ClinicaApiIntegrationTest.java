@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -522,9 +521,9 @@ class ClinicaApiIntegrationTest {
 
     @Test
     @Order(34)
-    void resumenDelMesCuentaLasCitasPorDia() {
+    void resumenDeSemanaCuentaLasCitasPorDia() {
         LocalDate dia = diaHabilConCitas();
-        JsonNode resumen = get("/api/v1/agenda/resumen?mes=" + YearMonth.from(dia)).getBody();
+        JsonNode resumen = get("/api/v1/agenda/resumen?fecha=" + dia).getBody();
 
         JsonNode delDia = null;
         for (JsonNode d : resumen) {

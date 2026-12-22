@@ -256,7 +256,7 @@ class ClinicaFuenteIntegrationTest {
         JsonNode psicologia = get("/api/v1/agenda?fecha=2026-12-01", tokenDe("rtello")).getBody();
 
         assertThat(idsDeCitas(lenguaje)).containsExactly("20009");
-        assertThat(idsDeCitas(psicologia)).containsExactly("20011");
+        assertThat(idsDeCitas(psicologia)).containsExactly("-20011");   // de las tablas de Psicología
     }
 
     @Test
@@ -282,16 +282,17 @@ class ClinicaFuenteIntegrationTest {
     }
 
     @Test
-    void resumenDelMesCuentaLasSesionesPorDiaConElMismoCriterioQueLaLista() {
-        JsonNode dias = get("/api/v1/agenda/resumen?mes=2026-12", tokenDe("dhuerta")).getBody();
+    void resumenDeSemanaCuentaLasSesionesPorDiaConElMismoCriterioQueLaLista() {
+        JsonNode dias = get("/api/v1/agenda/resumen?fecha=2026-12-01", tokenDe("dhuerta")).getBody();
 
+        // Semana del lunes 30-11 al domingo 06-12: el 15-12 queda fuera.
         assertThat(dias).hasSize(3);
-        assertThat(dias.get(0).get("date").asText()).isEqualTo("2026-12-01");
-        assertThat(dias.get(0).get("total").asInt()).isEqualTo(4);
-        assertThat(dias.get(1).get("date").asText()).isEqualTo("2026-12-02");
-        assertThat(dias.get(1).get("total").asInt()).isEqualTo(1);
-        assertThat(dias.get(2).get("date").asText()).isEqualTo("2026-12-15");
-        assertThat(dias.get(2).get("total").asInt()).isEqualTo(2);
+        assertThat(dias.get(0).get("date").asText()).isEqualTo("2026-11-30");
+        assertThat(dias.get(0).get("total").asInt()).isEqualTo(1);
+        assertThat(dias.get(1).get("date").asText()).isEqualTo("2026-12-01");
+        assertThat(dias.get(1).get("total").asInt()).isEqualTo(4);
+        assertThat(dias.get(2).get("date").asText()).isEqualTo("2026-12-02");
+        assertThat(dias.get(2).get("total").asInt()).isEqualTo(1);
     }
 
     // ------------------------------------------------------------------ ficha de evolución (tablas tea_*)

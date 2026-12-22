@@ -2,7 +2,6 @@ package pe.sanjuandedios.clinica.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -21,7 +20,8 @@ import pe.sanjuandedios.clinica.repository.ProfesionalRepository;
 import pe.sanjuandedios.clinica.security.UsuarioAutenticado;
 
 /**
- * Agenda desde la BD de la clínica (solo lectura): las sesiones de tratamiento programadas ({@code tbl_tratamiento_sesion}).
+ * Agenda desde la BD de la clínica (solo lectura): las sesiones programadas
+ * ({@code tbl_tratamiento_sesion} y, para Psicología, {@code tbl_psicologia_serv_sesion}).
  * Un terapeuta ve solo sus sesiones; los superusuarios (neuropediatría y admin), las de todo el centro.
  */
 @Service
@@ -51,24 +51,23 @@ public class AgendaClinicaService implements Agenda {
     }
 
     @Override
-    public List<DiaAgendaDTO> resumenDelMes(YearMonth mes, UsuarioAutenticado usuario) {
+    public List<DiaAgendaDTO> resumenDeSemana(LocalDate fecha, UsuarioAutenticado usuario) {
         if (!tieneAgenda(usuario)) {
             return List.of();
         }
-        YearMonth objetivo = mes != null ? mes : YearMonth.now(clock);
-        return repositorio.contarPorDia(personaDe(usuario), objetivo.atDay(1), objetivo.atEndOfMonth()).stream()
+        LocalDate lunes = Agenda.lunesDe(fecha != null ? fecha : LocalDate.now(clock));
+        return repositorio.contarPorDia(personaDe(usuario), lunes, lunes.plusDays(6)).stream()
                 .map(d -> new DiaAgendaDTO(d.dia(), d.total()))
                 .toList();
     }
 
     @Override
-    public List<CitaDTO> buscarPorPaciente(String texto, UsuarioAutenticado usuario) {
+    public List<CitaDTO> buscarPorPaciente(String texto, LocalDate fecha, UsuarioAutenticado usuario) {
         if (!tieneAgenda(usuario) || texto == null || texto.isBlank()) {
             return List.of();
         }
-        LocalDate hoy = LocalDate.now(clock);
-        List<SesionAgenda> sesiones = repositorio.buscarPorPaciente(personaDe(usuario), texto,
-                hoy.minusDays(BUSQUEDA_DIAS_ATRAS), hoy.plusDays(BUSQUEDA_DIAS_ADELANTE));
+        LocalDate lunes = Agenda.lunesDe(fecha != null ? fecha : LocalDate.now(clock));
+        List<SesionAgenda> sesiones = repositorio.buscarPorPaciente(personaDe(usuario), texto, lunes, lunes.plusDays(6));
         origenFicha.registrarAgenda(usuario, sesiones.stream().map(s -> String.valueOf(s.pacienteCod())).distinct().toList());
         return aCitas(sesiones);
     }

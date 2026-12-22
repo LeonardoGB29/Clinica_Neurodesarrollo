@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api/clinicaApi";
 import { errorMessage } from "../api/client";
+import { mondayOf } from "../utils/dates";
 
 /**
- * Datos de la agenda: citas del día seleccionado (GET /agenda?fecha=) y cantidad de citas por día del mes
- * visible (GET /agenda/resumen?mes=, para marcar el calendario).
+ * Datos de la agenda: citas del día seleccionado (GET /agenda?fecha=) y cantidad de citas por día de la
+ * semana de ese día (GET /agenda/resumen?fecha=, para marcar el calendario).
  *
  * @param {object} options
  * @param {string} options.date   Día seleccionado (yyyy-MM-dd).
- * @param {string} options.month  Mes visible (yyyy-MM).
- * @param {(message: string) => void} [options.onError]  Errores no bloqueantes (el resumen del mes).
+ * @param {(message: string) => void} [options.onError]  Errores no bloqueantes (el resumen de la semana).
  * @returns {{ day: {status: "loading"|"ready"|"error", items: object[], error: string|null},
  *            counts: Record<string, number>, reload: () => void }}
  */
-export function useAgenda({ date, month, onError }) {
+export function useAgenda({ date, onError }) {
+  const week = mondayOf(date);
   const [day, setDay] = useState({ status: "loading", items: [], error: null });
   const [counts, setCounts] = useState({});
   const [reloadKey, setReloadKey] = useState(0);
@@ -39,17 +40,17 @@ export function useAgenda({ date, month, onError }) {
   useEffect(() => {
     let active = true;
     api
-      .getAgendaResumen(month)
+      .getAgendaResumen(week)
       .then((days) => active && setCounts(Object.fromEntries(days.map((d) => [d.date, d.total]))))
       .catch((err) => {
         if (!active) return;
         setCounts({});
-        onErrorRef.current?.(`No se pudo cargar el resumen del mes: ${errorMessage(err)}`);
+        onErrorRef.current?.(`No se pudo cargar el resumen de la semana: ${errorMessage(err)}`);
       });
     return () => {
       active = false;
     };
-  }, [month, reloadKey]);
+  }, [week, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
   return { day, counts, reload };
