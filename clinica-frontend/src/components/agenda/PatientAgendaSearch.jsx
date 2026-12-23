@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { CalendarSearch, Search, X } from "lucide-react";
-import * as api from "../../api/clinicaApi";
-import { errorMessage } from "../../api/client";
 import { capitalize, formatLongDate, mondayOf, todayIso } from "../../utils/dates";
 import Button from "../ui/Button";
 import Card from "../ui/Card";
@@ -10,7 +8,7 @@ import AppointmentRow from "./AppointmentRow";
 
 /**
  * Búsqueda en la agenda por paciente (nombre o historia clínica): muestra los días en que tiene sesión,
- * en la semana del día elegido en el calendario (GET /agenda/paciente).
+ * en la semana del día elegido en el calendario.
  */
 export function PatientAgendaSearchBar({ onSearch, term }) {
   const [input, setInput] = useState(term);
@@ -56,30 +54,27 @@ export function PatientAgendaSearchBar({ onSearch, term }) {
   );
 }
 
-/** Resultados agrupados por día; "Ver día" lleva el calendario a esa fecha. */
-export function PatientAgendaResults({ term, date, onOpen, onShowDay, showSpecialty }) {
-  const [state, setState] = useState({ status: "loading", items: [], error: null });
-  const [reloadKey, setReloadKey] = useState(0);
+/** Texto sin tildes y en minúsculas, para comparar nombres. */
+const plain = (text) => (text ?? "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
 
+/** Pacientes cuyo nombre contiene todas las palabras (en cualquier orden) o cuya historia clínica es el texto. */
+function matchesPatient(patient, term) {
+  const name = plain(patient.fullName);
+  const text = plain(term).trim();
+  return plain(patient.historyNumber) === text || text.split(/\s+/).every((word) => name.includes(word));
+}
+
+/** Resultados agrupados por día, filtrados de la semana ya cargada (`state`); "Ver día" lleva el calendario a esa fecha. */
+export function PatientAgendaResults({ term, date, state, onRetry, onOpen, onShowDay, showSpecialty }) {
   const week = mondayOf(date);
-
-  useEffect(() => {
-    let active = true;
-    setState({ status: "loading", items: [], error: null });
-    api
-      .buscarAgendaPorPaciente(term, week)
-      .then((items) => active && setState({ status: "ready", items, error: null }))
-      .catch((err) => active && setState({ status: "error", items: [], error: errorMessage(err) }));
-    return () => {
-      active = false;
-    };
-  }, [term, week, reloadKey]);
 
   const days = useMemo(() => {
     const map = new Map();
-    state.items.forEach((a) => map.set(a.date, [...(map.get(a.date) ?? []), a]));
+    state.items
+      .filter((a) => matchesPatient(a.patient, term))
+      .forEach((a) => map.set(a.date, [...(map.get(a.date) ?? []), a]));
     return [...map.entries()];
-  }, [state.items]);
+  }, [state.items, term]);
   const today = todayIso();
 
   return (
@@ -90,7 +85,7 @@ export function PatientAgendaResults({ term, date, onOpen, onShowDay, showSpecia
     >
       {state.status === "loading" && <ListLoading message="Buscando sesiones…" />}
       {state.status === "error" && (
-        <ListError title="No se pudo buscar" message={state.error} onRetry={() => setReloadKey((k) => k + 1)} />
+        <ListError title="No se pudo buscar" message={state.error} onRetry={onRetry} />
       )}
       {state.status === "ready" &&
         (days.length ? (

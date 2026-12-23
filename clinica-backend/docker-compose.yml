@@ -48,9 +48,58 @@ services:
       APP_JWT_SECRET: cambiar-este-secreto-en-produccion-por-uno-aleatorio-de-32-bytes
       APP_JWT_PERMITIR_SECRETO_DE_DESARROLLO: "true"
       APP_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
-      # Fuente de datos: false = usuarios semilla en las tablas tea_*; true = login y agenda desde sch_clinica (solo lectura,
-      # en esta misma BD local: sin réplica de la clínica no hay usuarios; para eso está el perfil "sim").
-      APP_CLINICA_ENABLED: ${APP_CLINICA_ENABLED:-false}
+      # Usuarios semilla en las tablas tea_*. Para usar los de la clínica están los perfiles "hibrido" y "sim".
+      # Fijo a propósito: compose también lee el .env, que puede apuntar a la clínica.
+      APP_CLINICA_ENABLED: "false"
+      TZ: America/Lima
+    ports:
+      - "8080:8080"
+
+  # --------------------------------------------------------------------------
+  #  HÍBRIDO: lee usuarios, pacientes y agenda de la BD de la clínica (DB_* del .env, solo lectura) y guarda la evolución
+  #  en tablas tea_* de una BD LOCAL. En la BD de la clínica no se crea ni se escribe nada.
+  #      docker compose --profile hibrido up -d --build     ->  API en http://localhost:8080
+  #  La BD local se crea vacía con docs/tea_clinica_esquema.sql (el mismo script de producción, sin datos de prueba).
+  # --------------------------------------------------------------------------
+  tea-db:
+    image: postgres:16-alpine
+    container_name: clinica-tea-db
+    profiles: ["hibrido"]
+    environment:
+      POSTGRES_DB: tea_local
+      POSTGRES_USER: tea_local
+      POSTGRES_PASSWORD: tea_local
+      TZ: America/Lima
+    ports:
+      - "127.0.0.1:${TEA_DB_PORT:-5435}:5432"
+    volumes:
+      - ./docker/tea-local/01-esquema.sql:/docker-entrypoint-initdb.d/01-esquema.sql:ro
+      - ./docs/tea_clinica_esquema.sql:/docker-entrypoint-initdb.d/02-tablas.sql:ro
+      - clinica-tea-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tea_local -d tea_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api-hibrida:
+    build: .
+    container_name: clinica-api-hibrida
+    profiles: ["hibrido"]
+    depends_on:
+      tea-db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      # Fijos a propósito: las tablas tea_* siempre van a la BD local, diga lo que diga el .env.
+      TEA_DB_HOST: tea-db
+      TEA_DB_PORT: "5432"
+      TEA_DB_NAME: tea_local
+      TEA_DB_USER: tea_local
+      TEA_DB_PASSWORD: tea_local
+      DB_SCHEMA: tea_clinica
+      SPRING_FLYWAY_ENABLED: "false"
+      APP_CLINICA_ENABLED: "true"
       TZ: America/Lima
     ports:
       - "8080:8080"
@@ -143,3 +192,4 @@ services:
 volumes:
   clinica-pgdata:
   clinica-sim-pgdata:
+  clinica-tea-pgdata:

@@ -70,7 +70,7 @@ export default function View360({
               <div className="min-w-0">
                 <h3 className="text-base font-semibold text-navy">{meta.name}</h3>
                 <p className="mt-0.5 text-sm text-slate-500">
-                  {sp.professionalName} · {sp.license}
+                  {[sp.professionalName, sp.license].filter(Boolean).join(" · ")}
                 </p>
               </div>
               <div className="text-right">

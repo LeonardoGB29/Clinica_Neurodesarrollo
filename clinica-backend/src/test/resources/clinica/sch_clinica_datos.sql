@@ -9,7 +9,7 @@
 --   900005 klanda     LANDA PORRAS, KEVIN         100 Medicina General (NO admitida)
 --   900006 sinesp     SIN ESPECIALIDAD            (sin fila en profatencion_espmedica)
 --   900007 fespinoza  ESPINOZA, FIORELLA          122 (apellido materno NULL)
---   900008 nrivas     RIVAS MOLINA, NATALIA       140 Neuropediatria (superusuario)
+--   900008 nrivas     RIVAS MOLINA, NATALIA        72 Neurologia pediatrica (superusuario)
 --   900009 procesos   PROCESOS, AREA              (sin especialidad; ADMIN por APP_CLINICA_CUENTAS_ADMIN)
 --   900010 pmorales   MORALES PAZ, PEDRO            96 Psicologia (sin Conductual/Aprendizaje asignada)
 
@@ -19,7 +19,7 @@ INSERT INTO sch_clinica.tbl_espprofatencion (espprofatencion_cod, espprofatencio
     (116, 'TERAPIA FÍSICA EN AFECCIONES MUSCULOESQUELÉTICAS'),
     (119, 'TERAPIA DE LENGUAJE'),
     (122, 'TERAPIA OCUPACIONAL'),
-    (140, 'NEUROPEDIATRÍA');
+    (72,  'NEUROLOGIA PEDIATRICA');
 
 INSERT INTO sch_clinica.tbl_persona (persona_cod, persona_apep, persona_apem, persona_nmb1, persona_fecnac, persona_sexo, persona_cel, persona_tel) VALUES
     (900001, 'HUERTA', 'LLANOS', 'DANIELA', NULL, NULL, NULL, NULL),
@@ -42,6 +42,8 @@ INSERT INTO sch_clinica.tbl_persona (persona_cod, persona_apep, persona_apem, pe
     (910007, 'ROMERO', 'CASTRO', 'BENJAMIN', DATE '2021-03-18', 'M', NULL, NULL),
     (910008, 'MEDINA', 'ALVA', 'JOAQUIN', DATE '2020-07-07', 'M', NULL, NULL),
     (910009, 'PACHECO', 'SOLIS', 'MIA', DATE '2020-01-05', 'F', NULL, NULL),
+    (910011, 'VILCA', 'RAMOS', 'EMILIA', DATE '2019-05-10', 'F', NULL, NULL),
+    (910012, NULL, NULL, '', NULL, NULL, NULL, NULL),   -- sin nombre ni apellidos
     -- apoderados (los datos de contacto son inventados; 930001 solo celular, 930002 solo teléfono fijo, 930003 ninguno)
     (930001, 'CHIRINOS', 'VEGA', 'PATRICIA', NULL, 'F', '900 000 001', ''),
     (930002, 'BARRIOS', 'SOTO', 'MARCO', NULL, 'M', '',            '014 000 002'),
@@ -61,11 +63,12 @@ INSERT INTO sch_clinica.tbl_usuario (usuario_cuenta, usuario_pass, usuario_perso
     ('pmorales', md5('clinic2026'), 900010);
 
 INSERT INTO sch_clinica.tbl_profatencion_espmedica (profatencion_espmedica_pacod, profatencion_espmedica_emcod) VALUES
-    (900001, 122), (900002, 119), (900003, 96), (900004, 116), (900005, 100), (900007, 122), (900008, 140), (900010, 96);
+    (900001, 122), (900002, 119), (900003, 96), (900004, 116), (900005, 100), (900007, 122), (900008, 72), (900010, 96);
 
 INSERT INTO sch_clinica.tbl_paciente (paciente_cod, paciente_hstclinica_cod, paciente_apoderado) VALUES
     (910001, 5001, 930001), (910002, 5002, 930002), (910003, 5003, NULL), (910004, 5004, NULL), (910005, 5005, NULL),
-    (910006, 5006, 930003), (910007, 5007, 930004), (910008, 5008, NULL), (910009, 5009, NULL);
+    (910006, 5006, 930003), (910007, 5007, 930004), (910008, 5008, NULL), (910009, 5009, NULL), (910011, 5011, NULL),
+    (910012, NULL, NULL), (910013, NULL, NULL);   -- datos malos: sin HC; 910013 no está en tbl_persona
 
 -- Receta -> orden -> negociacion y procedimiento SEGUS (solo el paciente 910001 tiene la cadena completa).
 INSERT INTO sch_clinica.tbl_negociacionprecio (negociacionprecio_cod, negociacionprecio_dsc, negociacionprecio_factor_cod, negociacionprecio_aseguradora_cod)
@@ -124,8 +127,18 @@ INSERT INTO sch_clinica.tbl_psicologia_serv
      psicologia_serv_tarifarioitem)
     SELECT 1005, tratamiento_paciente_cod, 0, 0, 0 FROM sch_clinica.tbl_tratamiento WHERE tratamiento_cod = 1005;
 
+-- 910011 solo tiene servicio de Psicología (ningún tratamiento), con orden de atención y procedimiento SEGUS.
+INSERT INTO sch_clinica.tbl_psicologia_serv
+    (psicologia_serv_cod, psicologia_serv_paciente_cod, psicologia_serv_oacod, psicologia_serv_tarifariocod,
+     psicologia_serv_tarifarioitem) VALUES
+    (1011, 910011, 9001, 1, 1), (1012, 910012, 0, 0, 0), (1013, 910013, 0, 0, 0);
+
 INSERT INTO sch_clinica.tbl_psicologia_serv_sesion
     (psicologia_serv_sesion_cod, psicologia_serv_sesion_pscod, psicologia_serv_sesion_fprogramada,
      psicologia_serv_sesion_duracion, psicologia_serv_sesion_pacod, psicologia_serv_sesion_emcod,
      psicologia_serv_sesion_asistencia) VALUES
-    (20011, 1005, TIMESTAMP '2026-12-01 11:00:00', 30, 900003, 96, 0);
+    (20011, 1005, TIMESTAMP '2026-12-01 11:00:00', 30, 900003, 96, 0),
+    (20015, 1011, TIMESTAMP '2026-12-08 11:00:00', 30, 900003, 96, 0),
+    (20016, 1012, TIMESTAMP '2026-12-15 09:00:00', 30, 900003, 96, 0),
+    (20017, 1013, TIMESTAMP '2026-12-15 10:00:00', 30, 900003, 96, 0),
+    (20018, 1011, TIMESTAMP '2026-12-15 11:00:00', 30, 900003, 96, 0);

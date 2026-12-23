@@ -86,6 +86,7 @@ class ConsultasPorEndpointTest {
         topes.put("/api/v1/especialidades", 3);
         topes.put("/api/v1/profesionales/me", 3);
         topes.put("/api/v1/agenda?fecha=" + diaHabil(), 3);
+        topes.put("/api/v1/agenda/semana?fecha=" + diaHabil(), 3);
         topes.put("/api/v1/agenda/resumen?fecha=" + diaHabil(), 3);
         topes.put("/api/v1/pacientes", 2);
         topes.put("/api/v1/pacientes?q=a", 3);

@@ -316,13 +316,16 @@ Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 
 
 - **Login**: consulta de usuario sobre `tbl_usuario ⨝ tbl_persona ⨝ tbl_profatencion_espmedica ⨝ tbl_espprofatencion`.
   El rol sale de la especialidad: 122 (TO) y 119 (TL) son terapeutas; 96 (Psicología) también, con la terapia que admin
-  le asigna en el módulo (CO Conductual o AP Aprendizaje); Neuropediatría es superusuario; las cuentas de
+  le asigna en el módulo (CO Conductual o AP Aprendizaje); Neuropediatría (72, NEUROLOGIA PEDIATRICA) es superusuario; las cuentas de
   `APP_CLINICA_CUENTAS_ADMIN` son ADMIN. Mensajes: cuenta inexistente → 401 "El usuario no existe."; clave errada → 401
   "Contraseña incorrecta."; otra especialidad → 403 "Usuario no autorizado…". Los superusuarios solo ven. La clave está guardada como MD5 hexadecimal:
   se verifica en la API con comparación de tiempo constante y el hash nunca sale en una respuesta.
-- **Agenda** (`/agenda`, `/agenda/resumen`): sesiones del profesional en `tbl_tratamiento_sesion` y, para Psicología,
-  en `tbl_psicologia_serv_sesion` (con orden, procedimiento SEGUS y negociación). El resumen y la búsqueda por paciente
+- **Agenda** (`/agenda/semana`, `/agenda`, `/agenda/resumen`): sesiones del profesional en `tbl_tratamiento_sesion` y, para Psicología,
+  en `tbl_psicologia_serv_sesion` (con orden, procedimiento SEGUS y negociación). La pantalla hace una sola consulta por semana (`/agenda/semana`) y
+  con ella arma el día, las marcas del calendario y la búsqueda por paciente. El resumen y la búsqueda por paciente
   abarcan solo la semana (lunes a domingo) de la `fecha` enviada. `asistencia` 0 = programada, 1 = atendida, 2 = cancelada.
+  Un dato nulo o faltante (nombre, orden, HC, procedimiento…) nunca oculta la sesión ni hace fallar la consulta: sin
+  nombre se muestra "Paciente <código> (sin nombre)".
 - **Solo lectura reforzada**: la API tiene una única conexión (la misma de las tablas `tea_*`), así que la solo lectura de
   `sch_clinica` se fuerza en dos capas: cada consulta a la clínica corre en una transacción de solo lectura
   (`BEGIN READ ONLY`: PostgreSQL rechaza INSERT, UPDATE y DELETE) y la cuenta `tea_app` solo tiene `SELECT` sobre `sch_clinica`
@@ -346,7 +349,7 @@ Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 
     parentesco ni colegio (sin catálogo confirmado) ni diagnósticos (la clínica no los expone en estas tablas).
   - **Respaldo**: un paciente que no está en ninguna agenda (p. ej. `GET /pacientes/{id}`) se lee de la clínica **sin
     guardar nada**; se guarda recién al abrir su primer ciclo (`POST /pacientes/{id}/ciclos`), y solo si esa operación
-    prospera. Solo se pueden leer o guardar pacientes con tratamiento en las especialidades del programa (404 si no).
+    prospera. Solo se pueden leer o guardar pacientes con tratamiento o servicio de Psicología en las especialidades del programa (404 si no).
     Antes de tener ficha: ciclos → 404, notas y vista 360 → lista vacía, publicar una nota → 409.
   - La búsqueda de pacientes (`/pacientes?q=`) solo encuentra pacientes que ya están copiados.
 - **Límites**: coordinador y sistemas no existen en la BD de la clínica, así que en este modo solo inician sesión
@@ -358,6 +361,20 @@ Con `APP_CLINICA_ENABLED=true` (valor por defecto) el backend lee de PostgreSQL 
   Hibernate y falla si alguna supera su tope (señal de un N+1 nuevo). Hoy van de 2 a 5 por petición; dos de ellas son la
   carga del usuario del modo local. En modo clínica ese usuario se reutiliza `app.clinica.cache-usuario-segundos`
   (30 s por defecto) para no consultar la BD real en cada petición.
+
+### Modo híbrido (clínica real en solo lectura, tablas `tea_*` en local)
+
+Usuarios, pacientes y agenda se leen de la BD de la clínica (`DB_*` del `.env`, requiere su red o VPN); objetivos, sesiones
+y notas se guardan en una BD local. En la BD de la clínica no se crea ni se escribe nada.
+
+```bash
+docker compose --profile hibrido up -d --build
+```
+
+- La BD local (`clinica-tea-db`, puerto 5435) se crea sola con `docs/tea_clinica_esquema.sql`, vacía y sin datos de prueba.
+- Se activa con la variable `TEA_DB_HOST`: si existe, las `tea_*` van a `TEA_DB_*`; si no, van a la misma BD que `DB_*`.
+- Usa el puerto 8080: no puede correr a la vez que los perfiles `full`, `sim` o `prod`.
+- Sin conexión a la clínica la API arranca, pero el login responde 503.
 
 ### Réplica local de la BD de la clínica (para probar sin la red de la clínica)
 

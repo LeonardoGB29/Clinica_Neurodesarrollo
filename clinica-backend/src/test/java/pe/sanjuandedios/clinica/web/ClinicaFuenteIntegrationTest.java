@@ -268,6 +268,47 @@ class ClinicaFuenteIntegrationTest {
     }
 
     @Test
+    void laSemanaTraeEnUnaConsultaLoMismoQueCadaDia() {
+        JsonNode semana = get("/api/v1/agenda/semana?fecha=2026-12-01", tokenDe("dhuerta")).getBody();
+
+        // Lunes 30-11 a domingo 06-12, por fecha y hora, con la orden de atención.
+        assertThat(idsDeCitas(semana)).containsExactly("20006", "20001", "20002", "20003", "20004", "20005");
+        assertThat(semana.get(1).get("orderId").asLong()).isEqualTo(9001L);
+        assertThat(idsDeCitas(get("/api/v1/agenda/semana?fecha=2026-12-01", tokenDe("rtello")).getBody()))
+                .containsExactly("-20011");
+    }
+
+    @Test
+    void unPacienteConDatosMalosNoOcultaSuSesionNiTumbaLaSemana() {
+        String token = tokenDe("rtello");
+        JsonNode semana = get("/api/v1/agenda/semana?fecha=2026-12-15", token).getBody();
+
+        // 910012: persona sin nombre ni apellidos, sin HC y sin orden. 910013: ni siquiera está en tbl_persona. 910011: completo.
+        assertThat(idsDeCitas(semana)).containsExactly("-20016", "-20017", "-20018");
+        assertThat(semana.findValuesAsText("fullName")).containsExactly(
+                "Paciente 910012 (sin nombre)", "Paciente 910013 (sin nombre)", "VILCA RAMOS, EMILIA");
+        assertThat(semana.get(0).get("orderId").isNull()).isTrue();
+        assertThat(semana.get(0).at("/patient/historyNumber").isNull()).isTrue();
+        for (String id : new String[] {"910012", "910013"}) {
+            ResponseEntity<JsonNode> ficha = get("/api/v1/pacientes/" + id, token);
+            assertThat(ficha.getStatusCode()).as(id).isEqualTo(HttpStatus.OK);
+            assertThat(ficha.getBody().get("fullName").asText()).isEqualTo("Paciente " + id + " (sin nombre)");
+        }
+    }
+
+    @Test
+    void unPacienteQueSoloTienePsicologiaTambienSePuedeAbrir() {
+        String token = tokenDe("rtello");
+        JsonNode cita = get("/api/v1/agenda/semana?fecha=2026-12-08", token).getBody().get(0);
+
+        assertThat(cita.get("id").asText()).isEqualTo("-20015");
+        assertThat(cita.get("orderId").asLong()).isEqualTo(9001L);
+        JsonNode paciente = get("/api/v1/pacientes/" + cita.at("/patient/id").asText(), token).getBody();
+        assertThat(paciente.get("fullName").asText()).isEqualTo(cita.at("/patient/fullName").asText());
+        assertThat(paciente.get("coverage").asText()).isEqualTo("PARTICULAR");
+    }
+
+    @Test
     void unDiaSinSesionesDevuelveUnaListaVacia() {
         ResponseEntity<JsonNode> r = get("/api/v1/agenda?fecha=2026-12-25", tokenDe("dhuerta"));
 

@@ -1,57 +1,42 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api/clinicaApi";
 import { errorMessage } from "../api/client";
 import { mondayOf } from "../utils/dates";
 
 /**
- * Datos de la agenda: citas del día seleccionado (GET /agenda?fecha=) y cantidad de citas por día de la
- * semana de ese día (GET /agenda/resumen?fecha=, para marcar el calendario).
+ * Datos de la agenda con una sola consulta por semana (GET /agenda/semana). De ella salen las citas del día elegido y
+ * las marcas del calendario; cambiar de día dentro de la misma semana no vuelve a consultar.
  *
- * @param {object} options
- * @param {string} options.date   Día seleccionado (yyyy-MM-dd).
- * @param {(message: string) => void} [options.onError]  Errores no bloqueantes (el resumen de la semana).
- * @returns {{ day: {status: "loading"|"ready"|"error", items: object[], error: string|null},
+ * @param {string} date  Día seleccionado (yyyy-MM-dd).
+ * @returns {{ week: {status: "loading"|"ready"|"error", items: object[], error: string|null}, day: typeof week,
  *            counts: Record<string, number>, reload: () => void }}
  */
-export function useAgenda({ date, onError }) {
-  const week = mondayOf(date);
-  const [day, setDay] = useState({ status: "loading", items: [], error: null });
-  const [counts, setCounts] = useState({});
+export function useAgenda(date) {
+  const monday = mondayOf(date);
+  const [week, setWeek] = useState({ status: "loading", items: [], error: null });
   const [reloadKey, setReloadKey] = useState(0);
 
-  const onErrorRef = useRef(onError);
-  useEffect(() => {
-    onErrorRef.current = onError;
-  }, [onError]);
-
   useEffect(() => {
     let active = true;
-    setDay((s) => ({ ...s, status: "loading", error: null }));
+    setWeek({ status: "loading", items: [], error: null });
     api
-      .getAgenda(date)
-      .then((items) => active && setDay({ status: "ready", items, error: null }))
-      .catch((err) => active && setDay({ status: "error", items: [], error: errorMessage(err) }));
+      .getAgendaSemana(monday)
+      .then((items) => active && setWeek({ status: "ready", items, error: null }))
+      .catch((err) => active && setWeek({ status: "error", items: [], error: errorMessage(err) }));
     return () => {
       active = false;
     };
-  }, [date, reloadKey]);
+  }, [monday, reloadKey]);
 
-  // Si el resumen falla, el calendario sigue funcionando sin marcas.
-  useEffect(() => {
-    let active = true;
-    api
-      .getAgendaResumen(week)
-      .then((days) => active && setCounts(Object.fromEntries(days.map((d) => [d.date, d.total]))))
-      .catch((err) => {
-        if (!active) return;
-        setCounts({});
-        onErrorRef.current?.(`No se pudo cargar el resumen de la semana: ${errorMessage(err)}`);
-      });
-    return () => {
-      active = false;
-    };
-  }, [week, reloadKey]);
+  const day = useMemo(() => ({ ...week, items: week.items.filter((a) => a.date === date) }), [week, date]);
+  const counts = useMemo(() => {
+    const totals = {};
+    week.items.forEach((a) => {
+      totals[a.date] = (totals[a.date] ?? 0) + 1;
+    });
+    return totals;
+  }, [week]);
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
-  return { day, counts, reload };
+  return { week, day, counts, reload };
 }

@@ -533,6 +533,14 @@ class ClinicaApiIntegrationTest {
         }
         assertThat(delDia).isNotNull();
         assertThat(delDia.get("total").asInt()).isEqualTo(4);
+
+        JsonNode semana = get("/api/v1/agenda/semana?fecha=" + dia).getBody();
+        int total = 0;
+        for (JsonNode d : resumen) {
+            total += d.get("total").asInt();
+        }
+        assertThat(semana).as("la semana trae las mismas citas que cuenta el resumen").hasSize(total);
+        assertThat(semana).extracting(c -> c.get("date").asText() + c.get("time").asText()).isSorted();
     }
 
     @Test

@@ -44,10 +44,16 @@ public class AgendaClinicaService implements Agenda {
             return List.of();
         }
         LocalDate dia = fecha != null ? fecha : LocalDate.now(clock);
-        List<SesionAgenda> sesiones = repositorio.sesionesDelDia(personaDe(usuario), dia);
-        // Los pacientes nuevos de esta agenda (y el profesional) se copian a las tablas tea_* del módulo.
-        origenFicha.registrarAgenda(usuario, sesiones.stream().map(s -> String.valueOf(s.pacienteCod())).distinct().toList());
-        return aCitas(sesiones);
+        return registrarYConvertir(usuario, repositorio.sesionesDelDia(personaDe(usuario), dia));
+    }
+
+    @Override
+    public List<CitaDTO> citasDeSemana(LocalDate fecha, UsuarioAutenticado usuario) {
+        if (!tieneAgenda(usuario)) {
+            return List.of();
+        }
+        LocalDate lunes = Agenda.lunesDe(fecha != null ? fecha : LocalDate.now(clock));
+        return registrarYConvertir(usuario, repositorio.sesionesEntre(personaDe(usuario), lunes, lunes.plusDays(6)));
     }
 
     @Override
@@ -67,7 +73,12 @@ public class AgendaClinicaService implements Agenda {
             return List.of();
         }
         LocalDate lunes = Agenda.lunesDe(fecha != null ? fecha : LocalDate.now(clock));
-        List<SesionAgenda> sesiones = repositorio.buscarPorPaciente(personaDe(usuario), texto, lunes, lunes.plusDays(6));
+        return registrarYConvertir(usuario,
+                repositorio.buscarPorPaciente(personaDe(usuario), texto, lunes, lunes.plusDays(6)));
+    }
+
+    /** Los pacientes nuevos de esta agenda (y el profesional) se copian a las tablas tea_* del módulo. */
+    private List<CitaDTO> registrarYConvertir(UsuarioAutenticado usuario, List<SesionAgenda> sesiones) {
         origenFicha.registrarAgenda(usuario, sesiones.stream().map(s -> String.valueOf(s.pacienteCod())).distinct().toList());
         return aCitas(sesiones);
     }

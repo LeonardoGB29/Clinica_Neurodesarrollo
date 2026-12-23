@@ -12,15 +12,15 @@ const monthOf = (iso) => ({ year: Number(iso.slice(0, 4)), month: Number(iso.sli
 
 /**
  * Pantalla inicial: calendario mensual a la izquierda y, a la derecha, los pacientes del día
- * (GET /agenda?fecha=…). Al elegir un paciente se abre su ficha de evolución.
+ * (una consulta por semana, ver useAgenda). Al elegir un paciente se abre su ficha de evolución.
  */
-export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatient, onError }) {
+export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatient }) {
   const today = todayIso();
   const [selected, setSelected] = useState(today);
   const [view, setView] = useState(() => monthOf(today));
   /** Paciente buscado: con texto, el panel derecho muestra sus días con sesión en lugar de los pacientes del día. */
   const [patientTerm, setPatientTerm] = useState("");
-  const { day, counts, reload } = useAgenda({ date: selected, onError });
+  const { week, day, counts, reload } = useAgenda(selected);
 
   const shiftMonth = useCallback((delta) => {
     setView(({ year, month }) => {
@@ -62,6 +62,8 @@ export default function AgendaPage({ session, onLogout, onNavigate, onOpenPatien
           <PatientAgendaResults
             term={patientTerm}
             date={selected}
+            state={week}
+            onRetry={reload}
             onOpen={onOpenPatient}
             onShowDay={showDay}
             showSpecialty={showSpecialty}

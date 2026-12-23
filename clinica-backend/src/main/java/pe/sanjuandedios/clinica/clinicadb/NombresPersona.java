@@ -19,6 +19,12 @@ final class NombresPersona {
         return nombres.isEmpty() ? apellidos : apellidos + ", " + nombres;
     }
 
+    /** Nombre del paciente o, si la clínica no tiene ninguno, "Paciente 123 (sin nombre)" para poder reconocerlo. */
+    static String dePaciente(int personaCod, String apellidoPaterno, String apellidoMaterno, String nombre) {
+        String completo = completo(apellidoPaterno, apellidoMaterno, nombre);
+        return completo.isEmpty() ? "Paciente " + personaCod + " (sin nombre)" : completo;
+    }
+
     /** Inicial del nombre + inicial del apellido paterno, en mayúsculas (ej. "DANIELA" / "HUERTA" → "DH"). */
     static String iniciales(String apellidoPaterno, String nombre) {
         return (primeraLetra(nombre) + primeraLetra(apellidoPaterno)).toUpperCase(Locale.ROOT);

@@ -20,7 +20,7 @@ npm run dev
 ```
 
 Abrir <http://localhost:5173>, iniciar sesión con un usuario de prueba (abajo) y se abre la **agenda de citas**:
-calendario a la izquierda y los pacientes del día a la derecha (`GET /agenda`). Al elegir un paciente se abre su
+calendario a la izquierda y los pacientes del día a la derecha (`GET /agenda/semana`, una consulta por semana). Al elegir un paciente se abre su
 ficha de evolución. Para generar la versión de producción:
 `npm run build` (salida en `dist/`).
 
@@ -68,8 +68,7 @@ Las variables `VITE_*` se leen al arrancar Vite: tras cambiarlas, reinicia `npm 
 
 Cada usuario ve el ciclo abierto de **su** especialidad para el paciente y, en la vista 360°, las demás. Los usuarios
 `coordinador` y `sistemas` existen en el backend pero no tienen profesional ni especialidad asociados, por lo que la
-ficha de evolución muestra un aviso y no se abre con ellos. En modo desarrollo la pantalla de login ofrece botones
-para rellenar estas credenciales.
+ficha de evolución muestra un aviso y no se abre con ellos.
 
 ### Cómo funciona la sesión
 

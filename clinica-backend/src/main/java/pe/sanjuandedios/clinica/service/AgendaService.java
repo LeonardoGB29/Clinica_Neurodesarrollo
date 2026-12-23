@@ -46,6 +46,17 @@ public class AgendaService implements Agenda {
 
     @Override
     @Transactional(readOnly = true)
+    public List<CitaDTO> citasDeSemana(LocalDate fecha, UsuarioAutenticado usuario) {
+        LocalDate lunes = Agenda.lunesDe(fecha != null ? fecha : hoy());
+        LocalDate domingo = lunes.plusDays(6);
+        var citas = usuario.tieneProfesional()
+                ? citaRepository.findByFechaBetweenAndProfesionalIdOrderByFechaAscHoraAscIdAsc(lunes, domingo, usuario.getProfesionalId())
+                : citaRepository.findByFechaBetweenOrderByFechaAscHoraAscIdAsc(lunes, domingo);
+        return citas.stream().map(citaMapper::toDto).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<DiaAgendaDTO> resumenDeSemana(LocalDate fecha, UsuarioAutenticado usuario) {
         LocalDate desde = Agenda.lunesDe(fecha != null ? fecha : hoy());
         LocalDate hasta = desde.plusDays(6);

@@ -36,6 +36,17 @@ public class AgendaController {
         return agendaService.citasDelDia(fecha, usuario);
     }
 
+    @GetMapping("/semana")
+    @Operation(summary = "Citas de una semana",
+            description = "Todas las citas de la semana (lunes a domingo) de la fecha, por fecha y hora, en una sola consulta. "
+                    + "Es la que usa la pantalla de agenda.")
+    public List<CitaDTO> citasDeSemana(
+            @Parameter(description = "Cualquier día de la semana (yyyy-MM-dd). Por defecto, hoy.", example = "2026-12-03")
+            @RequestParam(value = "fecha", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
+            @AuthenticationPrincipal UsuarioAutenticado usuario) {
+        return agendaService.citasDeSemana(fecha, usuario);
+    }
+
     @GetMapping("/resumen")
     @Operation(summary = "Citas por día de una semana",
             description = "Cantidad de citas de cada día de la semana (lunes a domingo) de la fecha, solo días con citas, "

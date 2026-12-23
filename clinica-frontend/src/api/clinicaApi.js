@@ -123,20 +123,16 @@ export const getNotas = (pacienteId) => request(`/pacientes/${enc(pacienteId)}/n
 
 // ----------------------------------------------------------------- agenda
 /**
- * GET /agenda?fecha=YYYY-MM-DD → [{ id, date, time, durationMinutes, status, specialtyId, specialtyName,
- * professionalName, patient: { id, fullName, initials, historyNumber, diagnoses } }] ordenado por hora.
- * Un terapeuta recibe solo sus citas; neuropediatría y admin, las de todo el centro.
+ * GET /agenda/semana?fecha=YYYY-MM-DD → [{ id, date, time, durationMinutes, status, specialtyId, specialtyName,
+ * professionalName, orderId, patient: { id, fullName, initials, historyNumber, diagnoses } }] de lunes a domingo, por
+ * fecha y hora. Un terapeuta recibe solo sus citas; neuropediatría y admin, las de todo el centro.
+ *
+ * Es la única consulta de la agenda: el día, las marcas del calendario y la búsqueda por paciente salen de ella. Se
+ * reutiliza 2 minutos por semana para no repetirla al cambiar de día o volver de una ficha.
+ * @param {string} lunes  Lunes de la semana (ver mondayOf).
  */
-export const getAgenda = (fecha) => request("/agenda", { query: { fecha } });
-
-/** GET /agenda/resumen?fecha=YYYY-MM-DD → [{ date, total }] (solo los días con citas de la semana de esa fecha) */
-export const getAgendaResumen = (fecha) => request("/agenda/resumen", { query: { fecha } });
-
-/**
- * GET /agenda/paciente?q=texto → citas (misma forma que /agenda) de los pacientes cuyo nombre o historia clínica
- * coincide, desde 60 días atrás hasta 180 días adelante, por fecha y hora.
- */
-export const buscarAgendaPorPaciente = (q, fecha) => request("/agenda/paciente", { query: { q, fecha } });
+export const getAgendaSemana = (lunes) =>
+  memoPorSesion(`agenda:${lunes}`, () => request("/agenda/semana", { query: { fecha: lunes } }), 2 * 60 * 1000);
 
 // ----------------------------------------------------------------- psicólogos (solo admin)
 /** GET /profesionales/psicologos → [{ id, fullName, account, specialtyId: "CO" | "AP" | null }] */

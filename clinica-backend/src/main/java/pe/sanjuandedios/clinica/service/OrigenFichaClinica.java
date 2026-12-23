@@ -1,6 +1,7 @@
 package pe.sanjuandedios.clinica.service;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -55,10 +56,11 @@ public class OrigenFichaClinica implements OrigenFicha {
             }
             Set<String> existentes = pacienteRepository.findAllById(pacienteIds).stream()
                     .map(Paciente::getId).collect(Collectors.toSet());
-            for (String id : pacienteIds) {
-                if (!existentes.contains(id)) {
-                    copiar("paciente " + id, () -> pacienteRepository.existsById(id), () -> crearFichaDePaciente(id));
-                }
+            // Los que faltan se leen de la clínica en una sola consulta, no uno por uno.
+            List<Integer> faltan = pacienteIds.stream().filter(id -> !existentes.contains(id)).map(Integer::valueOf).toList();
+            for (ClinicaPaciente p : clinica.buscarVarios(faltan)) {
+                String id = String.valueOf(p.personaCod());
+                copiar("paciente " + id, () -> pacienteRepository.existsById(id), () -> guardar(p));
             }
         } catch (RuntimeException e) {
             // La agenda debe cargar aunque no se pueda revisar qué falta copiar; solo se registra el tipo de error.
@@ -87,8 +89,11 @@ public class OrigenFichaClinica implements OrigenFicha {
 
     @Override
     public Paciente crearFichaDePaciente(String pacienteId) {
-        ClinicaPaciente p = buscar(pacienteId)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Paciente", pacienteId));
+        return guardar(buscar(pacienteId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Paciente", pacienteId)));
+    }
+
+    private Paciente guardar(ClinicaPaciente p) {
         return pacienteRepository.save(Paciente.builder()
                 .id(String.valueOf(p.personaCod()))
                 .nroHistoria(historia(p))
@@ -131,7 +136,7 @@ public class OrigenFichaClinica implements OrigenFicha {
                 p.iniciales(),
                 p.fechaNac(),
                 p.sexo(),
-                java.util.List.of(),
+                List.of(),
                 new ApoderadoDTO(p.apoderadoNombre(), null, p.apoderadoTelefono()),
                 p.cobertura(),
                 null);

@@ -1,5 +1,6 @@
 import { CalendarDays, ClipboardList, History, LayoutDashboard, LogOut, NotebookPen, UserCog, Users, X } from "lucide-react";
 import logo from "../../assets/logo-horizontal.svg";
+import { collegeLabel } from "../../utils/professional";
 import Avatar from "../ui/Avatar";
 
 /**
@@ -113,7 +114,7 @@ function SidebarContent({ professional, specialty, view, onClose, onLogout, onNa
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-navy">{professional.fullName}</p>
             <p className="truncate text-xs text-slate-500">
-              {[specialty.short, `${professional.college} ${professional.licenseNumber}`.trim()].filter(Boolean).join(" · ")}
+              {[specialty.short, collegeLabel(professional)].filter(Boolean).join(" · ")}
             </p>
           </div>
           {onLogout && (

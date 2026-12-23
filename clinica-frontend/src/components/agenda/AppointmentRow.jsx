@@ -4,7 +4,7 @@ import Badge from "../ui/Badge";
 import DiagnosisLine from "../ui/DiagnosisLine";
 import { APPOINTMENT_STATUS, CLOSED_STATUSES } from "./appointmentStatus";
 
-/** Fila de una cita del día: hora, paciente y estado. Al hacer clic se abre la ficha del paciente. */
+/** Fila de una cita del día: hora, paciente, orden de atención y estado. Al hacer clic se abre la ficha del paciente. */
 export default function AppointmentRow({ appointment, onOpen, showSpecialty, isNext, pastDay }) {
   const { patient, status } = appointment;
   const meta = APPOINTMENT_STATUS[status] ?? APPOINTMENT_STATUS.scheduled;
@@ -27,8 +27,13 @@ export default function AppointmentRow({ appointment, onOpen, showSpecialty, isN
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 font-semibold leading-snug text-navy">{patient.fullName}</p>
           <p className="truncate text-xs text-slate-500">
-            {patient.historyNumber}
-            {showSpecialty && ` · ${appointment.specialtyName}`}
+            {[
+              patient.historyNumber,
+              appointment.orderId && `Orden ${appointment.orderId}`,
+              showSpecialty && appointment.specialtyName,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
           <DiagnosisLine diagnoses={patient.diagnoses} />
         </div>

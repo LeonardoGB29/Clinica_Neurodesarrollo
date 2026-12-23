@@ -21,8 +21,9 @@ import pe.sanjuandedios.clinica.config.ClinicaProperties;
  *   <li>Las demás terapias: {@code tbl_tratamiento_sesion} y {@code tbl_tratamiento}; el profesional es
  *       {@code tratamiento_pacod}.</li>
  * </ul>
- * La fecha se filtra como rango {@code [desde, hasta)}; los datos opcionales (HC, orden, SEGUS, negociación) van con
- * {@code LEFT JOIN} para que un dato faltante no haga desaparecer la sesión. Sin profesional (superusuarios) se ven las
+ * La fecha se filtra como rango {@code [desde, hasta)}; todo lo que acompaña a la sesión (persona, HC, orden, SEGUS,
+ * negociación) va con {@code LEFT JOIN} para que un dato faltante no la haga desaparecer; los códigos salen de la propia
+ * sesión y los nombres se arman en Java ({@link NombresPersona}), sin que un NULL los anule. Sin profesional (superusuarios) se ven las
  * sesiones de todo el centro.
  */
 @Repository
@@ -41,26 +42,26 @@ public class ClinicaAgendaRepository {
                    t.tratamiento_cod                  AS tratamiento_cod,
                    rm.recetamed_cod                   AS receta_cod,
                    oa.ordatencion_cod                 AS orden_cod,
-                   p.persona_cod                      AS paciente_cod,
+                   t.tratamiento_paciente_cod         AS paciente_cod,
                    p.persona_apep                     AS pac_apep,
                    p.persona_apem                     AS pac_apem,
                    p.persona_nmb1                     AS pac_nmb1,
                    pac.paciente_hstclinica_cod        AS hc,
                    sd.segus_det_identificador         AS segus_cod,
                    sd.segus_det_dsc                   AS segus_dsc,
-                   prof.persona_cod                   AS prof_cod,
+                   t.tratamiento_pacod                AS prof_cod,
                    prof.persona_apep                  AS prof_apep,
                    prof.persona_apem                  AS prof_apem,
                    prof.persona_nmb1                  AS prof_nmb1,
-                   esp.espprofatencion_cod            AS esp_cod,
+                   t.tratamiento_emcod                AS esp_cod,
                    esp.espprofatencion_dsc            AS esp_dsc,
                    np.negociacionprecio_dsc           AS negociacion
             FROM sch_clinica.tbl_tratamiento_sesion ts
             INNER JOIN sch_clinica.tbl_tratamiento t ON t.tratamiento_cod = ts.tratamiento_sesion_tcod
-            INNER JOIN sch_clinica.tbl_persona p ON p.persona_cod = t.tratamiento_paciente_cod
-            INNER JOIN sch_clinica.tbl_persona prof ON prof.persona_cod = t.tratamiento_pacod
-            INNER JOIN sch_clinica.tbl_espprofatencion esp ON esp.espprofatencion_cod = t.tratamiento_emcod
-            LEFT JOIN sch_clinica.tbl_paciente pac ON pac.paciente_cod = p.persona_cod
+            LEFT JOIN sch_clinica.tbl_persona p ON p.persona_cod = t.tratamiento_paciente_cod
+            LEFT JOIN sch_clinica.tbl_persona prof ON prof.persona_cod = t.tratamiento_pacod
+            LEFT JOIN sch_clinica.tbl_espprofatencion esp ON esp.espprofatencion_cod = t.tratamiento_emcod
+            LEFT JOIN sch_clinica.tbl_paciente pac ON pac.paciente_cod = t.tratamiento_paciente_cod
             LEFT JOIN sch_clinica.tbl_recetamedsegus rms ON rms.recetamedsegus_cod = t.tratamiento_rmseguscod
             LEFT JOIN sch_clinica.tbl_recetamed rm ON rm.recetamed_cod = rms.recetamedsegus_rmcod
             LEFT JOIN sch_clinica.tbl_ordatencion oa ON oa.ordatencion_cod = rm.recetamed_ordatenciondet_cod
@@ -80,26 +81,26 @@ public class ClinicaAgendaRepository {
                    ps.psicologia_serv_cod                   AS tratamiento_cod,
                    CAST(NULL AS integer)                    AS receta_cod,
                    oa.ordatencion_cod                       AS orden_cod,
-                   p.persona_cod                            AS paciente_cod,
+                   ps.psicologia_serv_paciente_cod          AS paciente_cod,
                    p.persona_apep                           AS pac_apep,
                    p.persona_apem                           AS pac_apem,
                    p.persona_nmb1                           AS pac_nmb1,
                    pac.paciente_hstclinica_cod              AS hc,
                    sd.segus_det_identificador               AS segus_cod,
                    sd.segus_det_dsc                         AS segus_dsc,
-                   prof.persona_cod                         AS prof_cod,
+                   pss.psicologia_serv_sesion_pacod         AS prof_cod,
                    prof.persona_apep                        AS prof_apep,
                    prof.persona_apem                        AS prof_apem,
                    prof.persona_nmb1                        AS prof_nmb1,
-                   esp.espprofatencion_cod                  AS esp_cod,
+                   pss.psicologia_serv_sesion_emcod         AS esp_cod,
                    esp.espprofatencion_dsc                  AS esp_dsc,
                    np.negociacionprecio_dsc                 AS negociacion
             FROM sch_clinica.tbl_psicologia_serv_sesion pss
             INNER JOIN sch_clinica.tbl_psicologia_serv ps ON ps.psicologia_serv_cod = pss.psicologia_serv_sesion_pscod
-            INNER JOIN sch_clinica.tbl_persona p ON p.persona_cod = ps.psicologia_serv_paciente_cod
-            INNER JOIN sch_clinica.tbl_persona prof ON prof.persona_cod = pss.psicologia_serv_sesion_pacod
-            INNER JOIN sch_clinica.tbl_espprofatencion esp ON esp.espprofatencion_cod = pss.psicologia_serv_sesion_emcod
-            LEFT JOIN sch_clinica.tbl_paciente pac ON pac.paciente_cod = p.persona_cod
+            LEFT JOIN sch_clinica.tbl_persona p ON p.persona_cod = ps.psicologia_serv_paciente_cod
+            LEFT JOIN sch_clinica.tbl_persona prof ON prof.persona_cod = pss.psicologia_serv_sesion_pacod
+            LEFT JOIN sch_clinica.tbl_espprofatencion esp ON esp.espprofatencion_cod = pss.psicologia_serv_sesion_emcod
+            LEFT JOIN sch_clinica.tbl_paciente pac ON pac.paciente_cod = ps.psicologia_serv_paciente_cod
             LEFT JOIN sch_clinica.tbl_ordatencion oa ON oa.ordatencion_cod = ps.psicologia_serv_oacod
             LEFT JOIN sch_clinica.tbl_segus_det sd ON sd.segus_det_tdcod = ps.psicologia_serv_tarifariocod
                                                   AND sd.segus_det_tditem = ps.psicologia_serv_tarifarioitem
@@ -121,8 +122,13 @@ public class ClinicaAgendaRepository {
 
     /** Sesiones programadas el {@code dia}, por hora: las del profesional o, con {@code null}, las de todo el centro. */
     public List<SesionAgenda> sesionesDelDia(Integer personaCod, LocalDate dia) {
+        return sesionesEntre(personaCod, dia, dia);
+    }
+
+    /** Lo mismo entre dos días (ambos incluidos), en una sola consulta: la pantalla de agenda pide la semana entera. */
+    public List<SesionAgenda> sesionesEntre(Integer personaCod, LocalDate desde, LocalDate hastaInclusive) {
         return db.jdbc().query(sesiones(personaCod, "") + ORDEN,
-                parametros(personaCod, dia, dia.plusDays(1)), (rs, n) -> mapear(rs));
+                parametros(personaCod, desde, hastaInclusive.plusDays(1)), (rs, n) -> mapear(rs));
     }
 
     /** Cantidad de sesiones por día, para marcar el calendario (solo días con sesiones). */
@@ -181,7 +187,8 @@ public class ClinicaAgendaRepository {
                 entero(rs, "receta_cod"),
                 entero(rs, "orden_cod"),
                 rs.getInt("paciente_cod"),
-                NombresPersona.completo(rs.getString("pac_apep"), rs.getString("pac_apem"), rs.getString("pac_nmb1")),
+                NombresPersona.dePaciente(rs.getInt("paciente_cod"), rs.getString("pac_apep"), rs.getString("pac_apem"),
+                        rs.getString("pac_nmb1")),
                 NombresPersona.iniciales(rs.getString("pac_apep"), rs.getString("pac_nmb1")),
                 entero(rs, "hc"),
                 rs.getString("segus_cod"),

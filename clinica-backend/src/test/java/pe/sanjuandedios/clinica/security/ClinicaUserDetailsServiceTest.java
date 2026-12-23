@@ -28,7 +28,8 @@ class ClinicaUserDetailsServiceTest {
     private static final ClinicaUsuario.Especialidad TL = new ClinicaUsuario.Especialidad(119, "TERAPIA DE LENGUAJE");
     private static final ClinicaUsuario.Especialidad PSICOLOGIA = new ClinicaUsuario.Especialidad(96, "PSICOLOGIA");
     private static final ClinicaUsuario.Especialidad MEDICINA = new ClinicaUsuario.Especialidad(100, "MEDICINA GENERAL");
-    private static final ClinicaUsuario.Especialidad NEURO = new ClinicaUsuario.Especialidad(140, "NEUROPEDIATRÍA");
+    private static final ClinicaUsuario.Especialidad NEURO = new ClinicaUsuario.Especialidad(72, "NEUROLOGIA PEDIATRICA");
+    private static final ClinicaUsuario.Especialidad FISICA_NEURO = new ClinicaUsuario.Especialidad(121, "TERAPIA FÍSICA EN NEUROPEDIATRÍA");
 
     private final ClinicaUsuarioRepository repositorio = mock(ClinicaUsuarioRepository.class);
     private final ProfesionalRepository profesionales = mock(ProfesionalRepository.class);
@@ -93,9 +94,11 @@ class ClinicaUserDetailsServiceTest {
     void otraEspecialidadNoEstaAutorizadaYLaCuentaInexistenteNoExiste() {
         existe("klanda", MEDICINA);
         existe("sinesp");
+        existe("fisio", FISICA_NEURO);
         when(repositorio.buscarPorCuenta("nadie")).thenReturn(Optional.empty());
 
         assertThat(cargar("klanda").getMotivoNoAutorizado()).startsWith("Usuario no autorizado");
+        assertThat(cargar("fisio").getMotivoNoAutorizado()).startsWith("Usuario no autorizado");
         assertThat(cargar("sinesp").getMotivoNoAutorizado()).startsWith("Usuario no autorizado");
         assertThatThrownBy(() -> cargar("nadie")).isInstanceOf(UsernameNotFoundException.class);
     }

@@ -14,6 +14,12 @@ public interface Agenda {
     List<CitaDTO> citasDelDia(LocalDate fecha, UsuarioAutenticado usuario);
 
     /**
+     * Todas las citas de la semana (lunes a domingo) de {@code fecha} (la de hoy si es nula), por fecha y hora. Con esta
+     * única consulta la pantalla arma el día elegido, las marcas del calendario y la búsqueda por paciente.
+     */
+    List<CitaDTO> citasDeSemana(LocalDate fecha, UsuarioAutenticado usuario);
+
+    /**
      * Cantidad de citas por día de la semana (lunes a domingo) de {@code fecha} (la de hoy si es nula); solo días con
      * citas.
      */

@@ -18,6 +18,15 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
     @EntityGraph(attributePaths = {"paciente", "profesional", "especialidad"})
     List<Cita> findByFechaAndProfesionalIdOrderByHoraAscIdAsc(LocalDate fecha, String profesionalId);
 
+    /** Citas entre dos fechas (ambas incluidas) de todos los profesionales, por fecha y hora. */
+    @EntityGraph(attributePaths = {"paciente", "profesional", "especialidad"})
+    List<Cita> findByFechaBetweenOrderByFechaAscHoraAscIdAsc(LocalDate desde, LocalDate hasta);
+
+    /** Citas entre dos fechas (ambas incluidas) de un profesional, por fecha y hora. */
+    @EntityGraph(attributePaths = {"paciente", "profesional", "especialidad"})
+    List<Cita> findByFechaBetweenAndProfesionalIdOrderByFechaAscHoraAscIdAsc(LocalDate desde, LocalDate hasta,
+                                                                             String profesionalId);
+
     @Query("""
             select c.fecha as fecha, count(c) as total
             from Cita c

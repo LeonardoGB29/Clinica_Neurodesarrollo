@@ -23,7 +23,7 @@ public record ClinicaUsuario(
     }
 
     public boolean esNeuropediatra() {
-        return especialidades.stream().anyMatch(e -> EspecialidadClinica.esNeuropediatria(e.descripcion()));
+        return tieneEspecialidad(EspecialidadClinica.NEUROPEDIATRIA);
     }
 
     @Override

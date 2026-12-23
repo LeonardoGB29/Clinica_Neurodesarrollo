@@ -1,19 +1,8 @@
 import { useState } from "react";
 import { CircleAlert, Eye, EyeOff, Info, LockKeyhole, LogIn, UserRound } from "lucide-react";
 import logo from "../../assets/logo-vertical.svg";
-import { API_URL, errorMessage } from "../../api/client";
+import { errorMessage } from "../../api/client";
 import Button from "../ui/Button";
-
-/** Usuarios semilla del backend (solo se muestran en desarrollo). Clave para todos: clinica2026. */
-const TEST_USERS = [
-  { usuario: "mquispe", rol: "T. Ocupacional" },
-  { usuario: "cmendoza", rol: "T. Lenguaje" },
-  { usuario: "jsalazar", rol: "T. Conductual" },
-  { usuario: "acastillo", rol: "T. Aprendizaje" },
-  { usuario: "neuropediatra", rol: "Neuropediatría (solo ver)" },
-  { usuario: "sistemas", rol: "Admin (solo ver)" },
-];
-const TEST_PASSWORD = "clinica2026";
 
 /**
  * Pantalla de inicio de sesión mínima: POST /auth/login {usuario, clave}.
@@ -39,12 +28,6 @@ export default function LoginScreen({ onLogin, notice }) {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const fillTestUser = (name) => {
-    setUsuario(name);
-    setClave(TEST_PASSWORD);
-    setError(null);
   };
 
   return (
@@ -147,29 +130,8 @@ export default function LoginScreen({ onLogin, notice }) {
                 {submitting ? "Ingresando…" : "Ingresar"}
               </Button>
             </form>
-
-            {import.meta.env.DEV && (
-              <div className="mt-6 border-t border-slate-100 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Usuarios de prueba · clave {TEST_PASSWORD}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {TEST_USERS.map((u) => (
-                    <button
-                      key={u.usuario}
-                      type="button"
-                      onClick={() => fillTestUser(u.usuario)}
-                      className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:border-primary-300 hover:text-primary-700"
-                    >
-                      {u.usuario} · {u.rol}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </section>
-        <p className="mt-4 text-center text-xs text-slate-500">API: {API_URL}</p>
       </div>
     </main>
   );

@@ -13,9 +13,11 @@ spring:
     #   sch_clinica = tablas de la clínica (tbl_*): la API solo las LEE (cada consulta va en una transacción de solo lectura).
     #   tea_clinica = tablas del módulo (tea_*): la API las lee y las escribe. Es el esquema de la conexión (DB_SCHEMA).
     # En desarrollo: la BD de docker-compose.yml (5433 = LOCAL_DB_PORT, para no chocar con otros PostgreSQL locales).
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:clinica}?currentSchema=${DB_SCHEMA:tea_clinica}
-    username: ${DB_USER:clinica}
-    password: ${DB_PASSWORD:clinica}
+    # MODO HÍBRIDO: si existe TEA_DB_HOST, las tablas tea_* están en esa otra BD (TEA_DB_*, normalmente local) y las DB_*
+    # se usan solo para leer sch_clinica (app.clinica.conexion).
+    url: jdbc:postgresql://${TEA_DB_HOST:${DB_HOST:localhost}}:${TEA_DB_PORT:${DB_PORT:5433}}/${TEA_DB_NAME:${DB_NAME:clinica}}?currentSchema=${DB_SCHEMA:tea_clinica}
+    username: ${TEA_DB_USER:${DB_USER:clinica}}
+    password: ${TEA_DB_PASSWORD:${DB_PASSWORD:clinica}}
     hikari:
       # Si la BD no responde (VPN caída), fallar pronto en vez de dejar colgada la petición.
       connection-timeout: 10000
@@ -69,13 +71,20 @@ app:
     # false = tablas locales del módulo (modo anterior, no necesita VPN).
     enabled: ${APP_CLINICA_ENABLED:true}
     # Especialidades de los terapeutas (tbl_espprofatencion): 96 Psicología (Conductual o Aprendizaje, la asigna el admin),
-    # 119 T. Lenguaje y 122 T. Ocupacional. Neuropediatría entra como superusuario (se reconoce por su descripción).
+    # 119 T. Lenguaje y 122 T. Ocupacional. Neuropediatría entra como superusuario (código 72, NEUROLOGIA PEDIATRICA).
     especialidades: 96,119,122
     # Cuentas de la clínica con rol ADMIN (procesos y sistemas), separadas por coma: ven todo, no modifican.
     cuentas-admin: ${APP_CLINICA_CUENTAS_ADMIN:}
     # Exige usuario_estado=1 y profatencion_espmedica_habilitado=1 para iniciar sesión (significado por confirmar).
     exigir-activo: ${APP_CLINICA_EXIGIR_ACTIVO:false}
     cache-usuario-segundos: 30
+    # Modo híbrido: con tea-host (TEA_DB_HOST) la clínica se lee por esta conexión aparte, siempre de solo lectura.
+    # Sin él, se lee por la conexión única de spring.datasource.
+    conexion:
+      tea-host: ${TEA_DB_HOST:}
+      url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:clinica}
+      username: ${DB_USER:clinica}
+      password: ${DB_PASSWORD:clinica}
   security:
     jwt:
       # Obligatoria y sin valor por defecto: la API no arranca sin APP_JWT_SECRET (mínimo 32 bytes) ni con una de

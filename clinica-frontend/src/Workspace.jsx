@@ -12,7 +12,6 @@ import { isAdmin } from "./utils/roles";
 export default function Workspace({ session, onLogout, push }) {
   const [view, setView] = useState("agenda"); // agenda | patients | record | professionals
   const [patientId, setPatientId] = useState(null);
-  const onError = useCallback((message) => push(message, "error"), [push]);
 
   const navigate = useCallback((target) => {
     setView(target);
@@ -49,7 +48,6 @@ export default function Workspace({ session, onLogout, push }) {
       onLogout={onLogout}
       onNavigate={navigate}
       onOpenPatient={openPatient}
-      onError={onError}
     />
   );
 }

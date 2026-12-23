@@ -3,6 +3,7 @@ import Avatar from "../ui/Avatar";
 import Badge from "../ui/Badge";
 import NewCycleForm, { DEFAULT_TOTAL_SESSIONS } from "./NewCycleForm";
 import { patientSummary } from "../../utils/patient";
+import { collegeLabel } from "../../utils/professional";
 
 /**
  * Tarjeta que reemplaza a la ficha cuando GET /pacientes/{id}/ciclos responde 404: el paciente
@@ -41,10 +42,12 @@ export default function NoCycleCard({ patient, professional, specialty, onOpen, 
                 <Stethoscope size={14} className="text-primary-500" />
                 {specialty.name}
               </p>
-              <p className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-                <IdCard size={14} className="text-primary-500" />
-                {professional.college} {professional.licenseNumber}
-              </p>
+              {collegeLabel(professional) && (
+                <p className="inline-flex items-center gap-1.5 text-sm text-slate-600">
+                  <IdCard size={14} className="text-primary-500" />
+                  {collegeLabel(professional)}
+                </p>
+              )}
             </div>
           </div>
         </div>

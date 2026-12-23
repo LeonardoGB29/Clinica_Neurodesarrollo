@@ -48,8 +48,9 @@ public enum EspecialidadClinica {
         return deCodigo(codigo).map(e -> e.idApi != null ? e.idApi : "PS").orElse(String.valueOf(codigo));
     }
 
-    /** Si la descripción de la clínica corresponde a Neuropediatría. */
-    public static boolean esNeuropediatria(String descripcion) {
-        return descripcion != null && descripcion.toUpperCase().contains("NEUROPEDIATR");
-    }
+    /**
+     * Neuropediatría en la clínica: "NEUROLOGIA PEDIATRICA". Se compara el código y no la descripción porque la 121 es
+     * "TERAPIA FÍSICA EN NEUROPEDIATRÍA", que no debe ser superusuario.
+     */
+    public static final int NEUROPEDIATRIA = 72;
 }
