@@ -3,9 +3,11 @@ import { Eye, Orbit, Save } from "lucide-react";
 import logo from "../../assets/logo-horizontal.svg";
 import * as api from "../../api/clinicaApi";
 import { API_URL, errorMessage } from "../../api/client";
+import { useBoardReports } from "../../hooks/useBoardReports";
 import { useClinicalRecord } from "../../hooks/useClinicalRecord";
 import { formatDate, todayIso } from "../../utils/dates";
-import { isAdmin, isSuperuser, roleLabel } from "../../utils/roles";
+import { canWriteBoardReport, isAdmin, isSuperuser, roleLabel } from "../../utils/roles";
+import BoardReports from "../board/BoardReports";
 import NoCycleCard from "../cycle/NoCycleCard";
 import ProgressDashboard from "../dashboard/ProgressDashboard";
 import EvolutionTimeline from "../evolution/EvolutionTimeline";
@@ -65,8 +67,8 @@ function SpecialtyPicker({ list, selected, onSelect }) {
 
 /**
  * Ficha de evolución de un paciente. El menú izquierdo tiene sus pestañas: "Sesión actual" (lo que se llena hoy,
- * al centro), "Evolución por sesiones" (histórico) y "Dashboard". Todo el estado vive en useClinicalRecord.
- * Neuropediatría y admin la ven en solo lectura y eligen la especialidad.
+ * al centro), "Evolución por sesiones" (histórico), "Dashboard" e "Informe de junta". Todo el estado vive en useClinicalRecord.
+ * Neuropediatría y admin la ven en solo lectura y eligen la especialidad; neuropediatría redacta el informe de junta.
  */
 export default function ClinicalRecordPage({ patientId, session, onLogout, onNavigate, push }) {
   const onError = useCallback((message) => push(message, "error"), [push]);
@@ -81,6 +83,7 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
     onError,
   });
   const [tab, setTab] = useState("session");
+  const board = useBoardReports(patientId);
   const [showErrors, setShowErrors] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -225,6 +228,9 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
   const shellSpecialty = readOnly
     ? { name: roleLabel(session.usuario?.rol), short: roleLabel(session.usuario?.rol) }
     : record.specialty;
+  /** Sin ciclo abierto solo quedan la tarjeta para abrirlo y el informe de junta, que es del paciente. */
+  const tabs = noCycle ? RECORD_TABS.filter((t) => ["session", "board"].includes(t.id)) : RECORD_TABS;
+  const activeTab = tabs.some((t) => t.id === tab) ? tab : "session";
   const changeTab = (id) => {
     setTab(id);
     window.scrollTo({ top: 0 });
@@ -241,9 +247,9 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
         view="record"
         onNavigate={onNavigate}
         isAdmin={isAdmin(session)}
-        recordTab={noCycle ? null : tab}
+        recordTab={activeTab}
         onRecordTab={changeTab}
-        recordTabs={RECORD_TABS}
+        recordTabs={tabs}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -251,15 +257,24 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
           crumbs={[
             { label: "Pacientes", onClick: () => onNavigate("patients") },
             { label: record.patient.fullName },
-            { label: noCycle ? "Ficha de evolución" : RECORD_TABS.find((t) => t.id === tab)?.label },
+            { label: tabs.find((t) => t.id === activeTab)?.label },
           ]}
           onMenu={() => setMenuOpen(true)}
           onOpen360={open360}
         />
 
         <main className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 px-4 py-6 lg:px-6 print:max-w-none print:p-0">
-          {readOnly && <SpecialtyPicker list={choice.list} selected={specialtyId} onSelect={choice.setSelected} />}
-          {noCycle && readOnly ? (
+          {readOnly && activeTab !== "board" && (
+            <SpecialtyPicker list={choice.list} selected={specialtyId} onSelect={choice.setSelected} />
+          )}
+          {activeTab === "board" ? (
+            <BoardReports
+              board={board}
+              patientName={record.patient.fullName}
+              canWrite={canWriteBoardReport(session)}
+              notify={notify}
+            />
+          ) : noCycle && readOnly ? (
             <Card title="Sin ciclo abierto" subtitle={`${record.patient.fullName} · ${record.specialty?.name ?? ""}`}>
               <p className="text-sm text-slate-600">
                 El paciente no tiene un ciclo abierto en esta especialidad. Elige otra especialidad para ver su evolución.

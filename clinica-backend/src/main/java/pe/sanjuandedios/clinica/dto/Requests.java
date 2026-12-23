@@ -82,4 +82,11 @@ public final class Requests {
     public record CrearNotaRequest(
             @NotBlank @Size(max = 2000) String text,
             LocalDate date) {}
+
+    /** POST y PUT /pacientes/{id}/informes-junta. Sin fecha, la junta es de hoy. */
+    public record InformeJuntaRequest(
+            LocalDate date,
+            @NotBlank(message = "Redacta el informe de la junta.")
+            @Size(max = 10000, message = "El informe admite hasta 10000 caracteres.") String report,
+            @Size(max = 5000, message = "Las indicaciones admiten hasta 5000 caracteres.") String indications) {}
 }

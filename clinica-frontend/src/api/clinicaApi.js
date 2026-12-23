@@ -121,6 +121,19 @@ export const getVista360 = (pacienteId) => request(`/pacientes/${enc(pacienteId)
 /** GET /pacientes/{id}/notas → sharedNotes */
 export const getNotas = (pacienteId) => request(`/pacientes/${enc(pacienteId)}/notas`);
 
+// ----------------------------------------------------------------- informes de junta
+const informesJuntaUrl = (pacienteId) => `/pacientes/${enc(pacienteId)}/informes-junta`;
+
+/** GET /pacientes/{id}/informes-junta → [{ id, date, report, indications, authorName, updatedAt, editable }], el último primero */
+export const getInformesJunta = (pacienteId) => request(informesJuntaUrl(pacienteId));
+
+/** POST /pacientes/{id}/informes-junta {date, report, indications} → 201 informe (solo neuropediatría) */
+export const crearInformeJunta = (pacienteId, body) => request(informesJuntaUrl(pacienteId), { method: "POST", body });
+
+/** PUT /pacientes/{id}/informes-junta/{informeId} → informe corregido (solo su autor) */
+export const corregirInformeJunta = (pacienteId, informeId, body) =>
+  request(`${informesJuntaUrl(pacienteId)}/${enc(informeId)}`, { method: "PUT", body });
+
 // ----------------------------------------------------------------- agenda
 /**
  * GET /agenda/semana?fecha=YYYY-MM-DD → [{ id, date, time, durationMinutes, status, specialtyId, specialtyName,

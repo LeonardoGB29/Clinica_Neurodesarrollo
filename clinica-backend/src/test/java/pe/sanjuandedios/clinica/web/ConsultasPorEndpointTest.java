@@ -94,6 +94,7 @@ class ConsultasPorEndpointTest {
         topes.put("/api/v1/pacientes/" + PACIENTE + "/ciclos?especialidad=TO", 5);   // +1: pasos de los objetivos (lote)
         topes.put("/api/v1/pacientes/" + PACIENTE + "/vista-360", 5);   // 4 ciclos abiertos; antes 7 (una consulta por ciclo)
         topes.put("/api/v1/pacientes/" + PACIENTE + "/notas", 4);
+        topes.put("/api/v1/pacientes/" + PACIENTE + "/informes-junta", 4);
         topes.put("/api/v1/banco-objetivos?especialidad=TO", 4);
         topes.put("/api/v1/ciclos/" + CICLO, 4);                             // +1: pasos de los objetivos (lote)
         topes.put("/api/v1/ciclos/" + CICLO + "/sesiones", 5);              // +1: evaluaciones de pasos (lote)

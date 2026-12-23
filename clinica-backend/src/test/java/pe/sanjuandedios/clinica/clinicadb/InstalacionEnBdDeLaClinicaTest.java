@@ -116,7 +116,7 @@ class InstalacionEnBdDeLaClinicaTest {
         assertThat(tablas(ESQUEMA_CLINICA)).containsExactlyElementsOf(tablasDeLaClinicaAntes).allMatch(t -> t.startsWith("tbl_"));
 
         List<String> modulo = tablas(ESQUEMA_MODULO);
-        assertThat(modulo).filteredOn(t -> t.startsWith("tea_")).hasSize(12)
+        assertThat(modulo).filteredOn(t -> t.startsWith("tea_")).hasSize(13)
                 .contains("tea_paciente", "tea_ciclo", "tea_sesion")
                 .doesNotContain("tea_usuario", "tea_cita");
         assertThat(modulo).allMatch(t -> t.startsWith("tea_"));

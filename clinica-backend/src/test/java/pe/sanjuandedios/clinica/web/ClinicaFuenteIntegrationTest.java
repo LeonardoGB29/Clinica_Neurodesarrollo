@@ -556,6 +556,69 @@ class ClinicaFuenteIntegrationTest {
         assertThat(pacientesGuardados("910004")).isZero();
     }
 
+    // ------------------------------------------------------------------ informe de junta
+
+    @Test
+    void elInformeDeJuntaLoRedactaNeuropediatriaYLoLeenLosTerapeutas() {
+        String neuro = tokenDe("nrivas");
+        String url = "/api/v1/pacientes/910003/informes-junta";
+        Map<String, String> cuerpo = Map.of("date", "2026-01-15", "report", " Avance favorable. ", "indications", "TL: priorizar turnos.");
+
+        // Solo neuropediatría redacta: ni los terapeutas ni admin.
+        assertThat(post(url, tokenDe("hcornejo"), cuerpo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(post(url, tokenDe("procesos"), cuerpo).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> creado = post(url, neuro, cuerpo);
+        assertThat(creado.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(creado.getBody().get("authorName").asText()).isEqualTo("RIVAS MOLINA, NATALIA");
+        assertThat(creado.getBody().get("editable").asBoolean()).isTrue();
+
+        // Lo leen todos los terapeutas, sin poder modificarlo.
+        for (String cuenta : new String[] {"hcornejo", "dhuerta", "rtello", "procesos"}) {
+            JsonNode leido = get(url, tokenDe(cuenta)).getBody();
+            assertThat(leido).as(cuenta).hasSize(1);
+            assertThat(leido.get(0).get("report").asText()).isEqualTo("Avance favorable.");
+            assertThat(leido.get(0).get("indications").asText()).isEqualTo("TL: priorizar turnos.");
+            assertThat(leido.get(0).get("editable").asBoolean()).isFalse();
+        }
+
+        // El autor lo corrige; queda auditado y no se duplica.
+        String id = creado.getBody().get("id").asText();
+        assertThat(put(url + "/" + id, tokenDe("hcornejo"), Map.of("report", "x")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        ResponseEntity<JsonNode> corregido = put(url + "/" + id, neuro, Map.of("report", "Avance muy favorable."));
+        assertThat(corregido.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(corregido.getBody().get("date").asText()).as("sin fecha se conserva la de la junta").isEqualTo("2026-01-15");
+        assertThat(corregido.getBody().get("indications").isNull()).isTrue();
+        assertThat(corregido.getBody().get("updatedAt").isNull()).isFalse();
+        assertThat(get(url, neuro).getBody()).hasSize(1);
+        assertThat(local.queryForMap("SELECT creado_usuario, modificado_usuario FROM tea_informe_junta WHERE id = ?", id))
+                .containsEntry("creado_usuario", "nrivas").containsEntry("modificado_usuario", "nrivas");
+
+        // Otro neuropediatra puede leerlo, pero no corregir lo que no escribió.
+        local.update("UPDATE tea_informe_junta SET creado_usuario = 'otro' WHERE id = ?", id);
+        assertThat(put(url + "/" + id, neuro, Map.of("report", "x")).getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        // El informe es de ese paciente: no se alcanza desde otro.
+        assertThat(put("/api/v1/pacientes/910001/informes-junta/" + id, neuro, Map.of("report", "x")).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void elInformeDeJuntaExigeTextoYUnaFechaNoFutura() {
+        String url = "/api/v1/pacientes/910002/informes-junta";
+        String neuro = tokenDe("nrivas");
+
+        assertThat(post(url, neuro, Map.of("report", "  ")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(post(url, neuro, Map.of("report", "x", "date", "2999-01-01")).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(get(url, neuro).getBody()).isEmpty();
+    }
+
+    @Test
+    void elInformeDeJuntaCreaLaFichaDelPacienteSiAunNoLaTiene() {
+        String url = "/api/v1/pacientes/910011/informes-junta";
+        assertThat(post(url, tokenDe("nrivas"), Map.of("report", "Primera junta.")).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(pacientesGuardados("910011")).isEqualTo(1);
+        assertThat(get(url, tokenDe("rtello")).getBody()).hasSize(1);
+    }
+
     // ------------------------------------------------------------------ solo lectura
 
     @Test
@@ -623,6 +686,12 @@ class ClinicaFuenteIntegrationTest {
         HttpHeaders cabeceras = new HttpHeaders();
         cabeceras.setBearerAuth(token);
         return rest.exchange(url, HttpMethod.POST, new HttpEntity<>(cuerpo, cabeceras), JsonNode.class);
+    }
+
+    private ResponseEntity<JsonNode> put(String url, String token, Object cuerpo) {
+        HttpHeaders cabeceras = new HttpHeaders();
+        cabeceras.setBearerAuth(token);
+        return rest.exchange(url, HttpMethod.PUT, new HttpEntity<>(cuerpo, cabeceras), JsonNode.class);
     }
 
     private ResponseEntity<JsonNode> get(String url, String token) {

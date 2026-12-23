@@ -1,4 +1,15 @@
-import { CalendarDays, ClipboardList, History, LayoutDashboard, LogOut, NotebookPen, UserCog, Users, X } from "lucide-react";
+import {
+  CalendarDays,
+  ClipboardList,
+  FileText,
+  History,
+  LayoutDashboard,
+  LogOut,
+  NotebookPen,
+  UserCog,
+  Users,
+  X,
+} from "lucide-react";
 import logo from "../../assets/logo-horizontal.svg";
 import { collegeLabel } from "../../utils/professional";
 import Avatar from "../ui/Avatar";
@@ -14,11 +25,12 @@ const NAV = [
   { label: "Profesionales", icon: UserCog, view: "professionals", admin: true },
 ];
 
-/** Pestañas de la ficha abierta: la sesión actual al centro y el histórico aparte. */
+/** Pestañas de la ficha abierta: la sesión actual al centro, el histórico aparte y el informe de junta. */
 export const RECORD_TABS = [
   { id: "session", label: "Sesión actual", icon: NotebookPen },
   { id: "history", label: "Evolución por sesiones", icon: History },
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { id: "board", label: "Informe de junta", icon: FileText },
 ];
 
 const itemClass = (active, child) =>

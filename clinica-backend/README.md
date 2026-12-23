@@ -130,6 +130,8 @@ Endpoints adicionales (no estaban en el contrato inicial, pero el prototipo o el
 | POST | `/pacientes/{id}/ciclos` | Abrir un nuevo ciclo (409 si ya hay uno abierto en esa especialidad). |
 | POST | `/ciclos/{id}/cierre` | Cerrar el ciclo y persistir el resultado GAS (`tea_resultado_gas`). |
 | GET / POST | `/pacientes/{id}/notas` | Notas interdisciplinarias (`sharedNotes`). |
+| GET / POST | `/pacientes/{id}/informes-junta` | Informes de junta `{date, report, indications}`: los redacta neuropediatría (403 para los demás) y los lee todo el equipo. |
+| PUT | `/pacientes/{id}/informes-junta/{informeId}` | Corregir un informe: solo su autor. |
 
 ### Cuerpo de `POST /ciclos/{id}/sesiones`
 
