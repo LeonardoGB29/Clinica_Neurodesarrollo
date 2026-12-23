@@ -1,7 +1,45 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as api from "../api/clinicaApi";
 import { errorMessage } from "../api/client";
 import { todayIso } from "../utils/dates";
+
+/**
+ * Evaluación del paciente en todas sus terapias a una fecha. Las fechas ya consultadas se reutilizan mientras la pestaña
+ * siga abierta; al volver a entrar se piden de nuevo, por si hubo sesiones nuevas.
+ *
+ * @param {string} patientId
+ * @param {string} date  yyyy-MM-dd; vacía mientras se escribe la fecha: se conserva la última evaluación mostrada.
+ */
+export function useBoardEvaluation(patientId, date) {
+  const [state, setState] = useState({ status: "loading", therapies: [], error: null, date: null });
+  const [reloadKey, setReloadKey] = useState(0);
+  const cache = useRef(new Map());
+
+  useEffect(() => {
+    if (!date || date > todayIso()) return undefined;
+    const key = `${patientId}|${date}`;
+    const cached = cache.current.get(key);
+    if (cached) {
+      setState({ status: "ready", therapies: cached, error: null, date });
+      return undefined;
+    }
+    let active = true;
+    setState({ status: "loading", therapies: [], error: null, date });
+    api
+      .getEvaluacionJunta(patientId, date)
+      .then((therapies) => {
+        cache.current.set(key, therapies);
+        if (active) setState({ status: "ready", therapies, error: null, date });
+      })
+      .catch((err) => active && setState({ status: "error", therapies: [], error: errorMessage(err), date }));
+    return () => {
+      active = false;
+    };
+  }, [patientId, date, reloadKey]);
+
+  const reload = useCallback(() => setReloadKey((k) => k + 1), []);
+  return { ...state, reload };
+}
 
 /**
  * Informes de junta de un paciente y el borrador de neuropediatría. El borrador vive aquí (y no en la pestaña) para que
@@ -52,7 +90,7 @@ export function useBoardReports(patientId) {
         error: null,
         reports: [saved, ...s.reports.filter((r) => r.id !== saved.id)].sort((a, b) => b.date.localeCompare(a.date)),
       }));
-      return { ok: true, message: draft.id ? "Informe de junta corregido." : "Informe de junta publicado." };
+      return { ok: true, id: saved.id, message: draft.id ? "Informe de junta corregido." : "Informe de junta publicado." };
     } catch (err) {
       return { ok: false, message: errorMessage(err) };
     } finally {

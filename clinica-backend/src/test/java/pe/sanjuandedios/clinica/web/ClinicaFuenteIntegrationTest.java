@@ -619,6 +619,68 @@ class ClinicaFuenteIntegrationTest {
         assertThat(get(url, tokenDe("rtello")).getBody()).hasSize(1);
     }
 
+    @Test
+    void laEvaluacionDeLaJuntaMuestraTodasLasTerapiasComoEstabanEnEsaFecha() {
+        String url = "/api/v1/pacientes/910001/informes-junta/evaluacion";
+        String primera = local.queryForObject(
+                "SELECT min(fecha)::text FROM tea_sesion WHERE ciclo_id = 'sim-cic-TO-910001'", String.class);
+        long total = local.queryForObject(
+                "SELECT count(*) FROM tea_sesion WHERE ciclo_id = 'sim-cic-TO-910001'", Long.class);
+
+        // Todos ven todas las terapias, incluida la propia.
+        for (String cuenta : new String[] {"nrivas", "dhuerta", "procesos"}) {
+            JsonNode hoy = get(url, tokenDe(cuenta)).getBody();
+            assertThat(hoy.findValuesAsText("specialtyId")).as(cuenta).contains("TO", "TL");
+            JsonNode to = terapia(hoy, "TO");
+            assertThat(to.get("sessions")).hasSize((int) total);
+            assertThat(to.get("cycle").get("objectives")).isNotEmpty();
+        }
+
+        // A la fecha de la primera sesión solo existía esa.
+        JsonNode antes = terapia(get(url + "?fecha=" + primera, tokenDe("nrivas")).getBody(), "TO");
+        assertThat(antes.get("sessions")).hasSize(1);
+        assertThat(antes.get("cycle").get("currentSession").asInt()).isEqualTo(2);
+        assertThat(antes.get("cycle").get("status").asText()).isEqualTo("open");
+
+        assertThat(get(url + "?fecha=2000-01-01", tokenDe("nrivas")).getBody()).isEmpty();
+        assertThat(get("/api/v1/pacientes/999999999/informes-junta/evaluacion", tokenDe("nrivas")).getStatusCode())
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void laEvaluacionDeLaJuntaConservaLosCiclosCerradosYLosObjetivosRetiradosDespues() {
+        String url = "/api/v1/pacientes/910005/informes-junta/evaluacion";
+        String ciclo = "sim-cic-AP-910005";
+        String hoy = local.queryForObject("SELECT current_date::text", String.class);
+        String ayer = local.queryForObject("SELECT (current_date - 1)::text", String.class);
+        int objetivos = terapia(get(url, tokenDe("nrivas")).getBody(), "AP").get("cycle").get("objectives").size();
+        try {
+            local.update("UPDATE tea_ciclo SET estado = 'CERRADO', fecha_cierre = ?::date WHERE id = ?", hoy, ciclo);
+            local.update("UPDATE tea_objetivo_ciclo SET activo = false, retirado_en = now() WHERE ciclo_id = ?", ciclo);
+
+            JsonNode cerrado = terapia(get(url + "?fecha=" + hoy, tokenDe("nrivas")).getBody(), "AP").get("cycle");
+            assertThat(cerrado.get("status").asText()).isEqualTo("closed");
+            assertThat(cerrado.get("objectives")).isEmpty();
+
+            JsonNode abierto = terapia(get(url + "?fecha=" + ayer, tokenDe("nrivas")).getBody(), "AP").get("cycle");
+            assertThat(abierto.get("status").asText()).isEqualTo("open");
+            assertThat(abierto.get("closedAt").isNull()).isTrue();
+            assertThat(abierto.get("objectives")).hasSize(objetivos);
+        } finally {
+            local.update("UPDATE tea_objetivo_ciclo SET activo = true, retirado_en = NULL WHERE ciclo_id = ?", ciclo);
+            local.update("UPDATE tea_ciclo SET estado = 'ABIERTO', fecha_cierre = NULL WHERE id = ?", ciclo);
+        }
+    }
+
+    private static JsonNode terapia(JsonNode evaluacion, String especialidad) {
+        for (JsonNode t : evaluacion) {
+            if (especialidad.equals(t.get("specialtyId").asText())) {
+                return t;
+            }
+        }
+        throw new AssertionError("Falta la terapia " + especialidad + " en " + evaluacion);
+    }
+
     // ------------------------------------------------------------------ solo lectura
 
     @Test

@@ -270,7 +270,8 @@ export default function ClinicalRecordPage({ patientId, session, onLogout, onNav
           {activeTab === "board" ? (
             <BoardReports
               board={board}
-              patientName={record.patient.fullName}
+              patient={record.patient}
+              specialties={record.specialties ?? {}}
               canWrite={canWriteBoardReport(session)}
               notify={notify}
             />

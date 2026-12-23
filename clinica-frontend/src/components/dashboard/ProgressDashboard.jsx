@@ -16,7 +16,7 @@ import {
 } from "../../utils/progress";
 import { seriesColor } from "../../utils/theme";
 
-function DeltaBadge({ delta }) {
+export function DeltaBadge({ delta }) {
   if (delta === null || delta === undefined) return null;
   const Icon = delta > 0 ? TrendingUp : delta < 0 ? TrendingDown : Minus;
   const cls =

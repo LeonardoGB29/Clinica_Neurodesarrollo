@@ -127,6 +127,13 @@ const informesJuntaUrl = (pacienteId) => `/pacientes/${enc(pacienteId)}/informes
 /** GET /pacientes/{id}/informes-junta → [{ id, date, report, indications, authorName, updatedAt, editable }], el último primero */
 export const getInformesJunta = (pacienteId) => request(informesJuntaUrl(pacienteId));
 
+/**
+ * GET /pacientes/{id}/informes-junta/evaluacion?fecha= → [{ specialtyId, professionalName, cycle: { ...cycle, objectives },
+ * sessions }]: último ciclo de cada terapia, tal como estaba en esa fecha.
+ */
+export const getEvaluacionJunta = (pacienteId, fecha) =>
+  request(`${informesJuntaUrl(pacienteId)}/evaluacion`, { query: { fecha } });
+
 /** POST /pacientes/{id}/informes-junta {date, report, indications} → 201 informe (solo neuropediatría) */
 export const crearInformeJunta = (pacienteId, body) => request(informesJuntaUrl(pacienteId), { method: "POST", body });
 
